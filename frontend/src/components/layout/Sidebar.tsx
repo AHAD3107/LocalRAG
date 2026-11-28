@@ -33,9 +33,11 @@ const navItems = [
 export function Sidebar({
   collapsed,
   onToggle,
+  onOpenCommandPalette,
 }: {
   collapsed: boolean
   onToggle: () => void
+  onOpenCommandPalette?: () => void
 }) {
   const navigate = useNavigate()
   const { createSession } = useChatHistory()
@@ -77,10 +79,10 @@ export function Sidebar({
         </Button>
       </div>
 
-      <div className="mt-3 px-3">
+      <div className="mt-3 px-3 space-y-1.5">
         <Button
           variant="primary"
-          className={cn('w-full h-9 text-xs font-semibold', collapsed && 'px-0')}
+          className={cn('w-full h-9 text-xs font-semibold shadow-xs', collapsed && 'px-0')}
           onClick={() => {
             createSession()
             navigate('/')
@@ -89,6 +91,29 @@ export function Sidebar({
           <MessageSquarePlus size={16} />
           {!collapsed && 'New chat'}
         </Button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (onOpenCommandPalette) onOpenCommandPalette()
+            else window.dispatchEvent(new CustomEvent('open-command-palette'))
+          }}
+          className={cn(
+            'w-full flex items-center justify-between rounded-lg border border-[#E2E6ED] bg-[#F8FAFC] py-1.5 text-xs text-[#64748B] hover:border-[#3156A5] hover:bg-white hover:text-[#172033] transition-colors',
+            collapsed ? 'justify-center px-0' : 'px-2.5'
+          )}
+          title="Quick Search (Ctrl+K)"
+        >
+          <div className="flex items-center gap-2">
+            <Search size={14} className="text-[#94A3B8]" />
+            {!collapsed && <span>Quick Search...</span>}
+          </div>
+          {!collapsed && (
+            <kbd className="rounded border border-[#E2E6ED] bg-white px-1.5 py-0.2 font-mono text-[9px] font-bold text-[#64748B]">
+              Ctrl K
+            </kbd>
+          )}
+        </button>
       </div>
 
       <nav className="mt-5 space-y-1 px-3" aria-label="Primary navigation">

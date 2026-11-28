@@ -528,40 +528,52 @@ export function StudyRoomPage() {
           {/* TAB 1: SYLLABUS ROADMAP */}
           {activeTab === 'roadmap' && (
             <div className="space-y-6">
-              {/* Progress Summary Banner */}
-              <div className="rounded-xl border border-[#E2E6ED] bg-gradient-to-r from-[#F8FAFC] to-[#EEF3FC] p-5 shadow-xs">
-                <div className="flex items-center justify-between">
+              {/* Dynamic Mastery Dashboard Banner */}
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5 rounded-2xl border border-slate-200/80 bg-gradient-to-r from-white via-[#F8FAFC] to-[#EEF3FC] p-6 shadow-xs">
+                <div className="flex items-center gap-4">
+                  {/* Circular Radial SVG Meter */}
+                  <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
+                    <svg className="h-16 w-16 -rotate-90 transform" viewBox="0 0 36 36">
+                      <path
+                        className="text-[#E2E6ED]"
+                        strokeWidth="3.5"
+                        stroke="currentColor"
+                        fill="none"
+                        d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                      />
+                      <path
+                        className="text-[#3156A5] transition-all duration-700 ease-out"
+                        strokeDasharray={`${progressPercent}, 100`}
+                        strokeWidth="3.5"
+                        strokeLinecap="round"
+                        stroke="currentColor"
+                        fill="none"
+                        d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
+                      />
+                    </svg>
+                    <span className="absolute font-mono text-xs font-bold text-[#172033]">
+                      {progressPercent}%
+                    </span>
+                  </div>
+
                   <div>
                     <h3 className="text-base font-bold text-[#172033]">
                       Curriculum Progress: {activeRoom.name}
                     </h3>
                     <p className="mt-0.5 text-xs text-[#64748B]">
-                      {masteredTopics} of {totalTopics} syllabus concepts mastered
+                      {masteredTopics} of {totalTopics} syllabus concepts mastered •{' '}
+                      {activeRoom.materials.length} attached documents
                     </p>
                   </div>
-                  <div className="text-right font-mono text-lg font-bold text-[#3156A5]">
-                    {progressPercent}%
-                  </div>
                 </div>
 
-                {/* Progress bar */}
-                <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-[#E2E6ED]">
-                  <div
-                    className="h-full bg-[#3156A5] transition-all duration-300"
-                    style={{ width: `${progressPercent}%` }}
-                  />
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E2E6ED]/60 pt-3">
-                  <span className="text-[11px] text-[#94A3B8]">
-                    Click any topic checkbox to toggle status (To Study → In Progress → Mastered).
-                  </span>
+                <div className="flex items-center gap-2 shrink-0">
                   <Button
                     variant="primary"
                     size="sm"
                     onClick={handleAutoExtractSyllabus}
                     disabled={isParsingSyllabus}
-                    className="gap-1.5 text-xs"
+                    className="gap-1.5 text-xs shadow-xs"
                   >
                     {isParsingSyllabus ? (
                       <>

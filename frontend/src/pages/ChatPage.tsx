@@ -2,7 +2,6 @@ import { useState, useRef, useEffect } from 'react'
 import { Send, Square, Bot, User, BookOpen, Loader2, Paperclip, Sparkles, Workflow } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { MainHeader } from '@/components/layout/MainHeader'
-import { EmptyState } from '@/components/common/EmptyState'
 import { Button } from '@/components/ui/Button'
 import { useRetrieval } from '@/context/RetrievalContext'
 import { useChatHistory, type ChatMessage } from '@/context/ChatHistoryContext'
@@ -190,11 +189,52 @@ export function ChatPage() {
 
       <div className="flex-1 overflow-y-auto p-6">
         {messages.length === 0 ? (
-          <EmptyState
-            icon={<Send size={20} />}
-            title="Start a conversation"
-            description="Ask a question about your indexed PDF documents. Answers, agent tool traces, and citations will appear here."
-          />
+          <div className="mx-auto max-w-2xl py-12 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-[#3156A5] to-[#4F46E5] text-white shadow-lg shadow-blue-500/20">
+              <Sparkles size={24} />
+            </div>
+            <h2 className="mt-4 text-lg font-bold text-[#172033]">
+              Ask LocalRAG Anything About Your Course
+            </h2>
+            <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-[#64748B]">
+              100% offline, private neural search and multi-step reasoning across your indexed PDF collection.
+            </p>
+
+            <div className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-3 text-left">
+              {[
+                {
+                  icon: '🔍',
+                  title: 'Comparative Analysis',
+                  prompt: 'Compare Unit 1 and Unit 2: how does Unit 1 establish environmental protection and how does Unit 2 turn that into an assessment?',
+                },
+                {
+                  icon: '📋',
+                  title: 'Process Lifecycle',
+                  prompt: 'What are the 7 sequential stages of an Environmental Impact Assessment (EIA)?',
+                },
+                {
+                  icon: '⚖️',
+                  title: 'Screening & Mitigation',
+                  prompt: 'Explain the difference between EIA screening and scoping, with examples.',
+                },
+              ].map((card, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setInput(card.prompt)}
+                  className="flex flex-col justify-between rounded-xl border border-[#E2E6ED] bg-white p-3.5 shadow-2xs transition-all hover:border-[#3156A5] hover:shadow-xs group cursor-pointer"
+                >
+                  <span className="text-lg">{card.icon}</span>
+                  <span className="mt-2 text-xs font-bold text-[#172033] group-hover:text-[#3156A5]">
+                    {card.title}
+                  </span>
+                  <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-[#64748B]">
+                    &ldquo;{card.prompt}&rdquo;
+                  </p>
+                </button>
+              ))}
+            </div>
+          </div>
         ) : (
           <div className="mx-auto flex max-w-4xl flex-col gap-6">
             {messages.map((msg) => (
