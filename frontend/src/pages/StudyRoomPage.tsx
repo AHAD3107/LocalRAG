@@ -442,87 +442,89 @@ export function StudyRoomPage() {
 
       {/* Student Quick-Start Compass */}
       <div className="border-b border-[#E2E6ED] bg-[#F8FAFC] px-6 py-3.5">
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <h2 className="text-sm font-bold text-[#172033] flex items-center gap-2">
-              <span>📚</span>
-              <span>{activeRoom.name}</span>
-              <span className="rounded bg-[#EEF3FC] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#3156A5]">
-                {activeRoom.code}
-              </span>
-            </h2>
-            <p className="mt-0.5 text-xs text-[#64748B]">
-              100% offline study room powered by your local notes. Choose an activity below to get started:
-            </p>
-          </div>
+        <div className={`mx-auto ${activeTab === 'flowchart' ? 'max-w-7xl' : 'max-w-6xl'}`}>
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0">
+              <h2 className="text-sm font-bold text-[#172033] flex items-center gap-2">
+                <span>📚</span>
+                <span>{activeRoom.name}</span>
+                <span className="rounded bg-[#EEF3FC] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[#3156A5]">
+                  {activeRoom.code}
+                </span>
+              </h2>
+              <p className="mt-0.5 text-xs text-[#64748B]">
+                100% offline study room powered by your local notes. Choose an activity below to get started:
+              </p>
+            </div>
 
-          {/* Room Selector & New Room */}
-          <div className="flex items-center gap-2 shrink-0">
-            <select
-              value={activeRoom.id}
-              onChange={(e) => switchRoom(e.target.value)}
-              className="rounded-lg border border-[#E2E6ED] bg-white py-1.5 pl-2.5 pr-7 text-xs font-semibold text-[#172033] outline-none focus:border-[#3156A5]"
-            >
-              {rooms.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setShowNewRoomModal(true)}
-              className="h-8 gap-1 px-2 text-xs"
-            >
-              <Plus size={13} />
-              <span>New Room</span>
-            </Button>
-          </div>
-        </div>
-
-        {/* 6 Clean Visual Action Cards */}
-        <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-          {[
-            { id: 'roadmap', label: '1. Roadmap', desc: 'Track syllabus', icon: Compass },
-            { id: 'tutor', label: '2. AI Tutor', desc: 'Ask any doubt', icon: GraduationCap },
-            { id: 'flowchart', label: '3. Flowchart', desc: 'Visual concepts', icon: Workflow },
-            { id: 'exam', label: '4. Practice Exam', desc: 'University tests', icon: FileCheck },
-            { id: 'flashcards', label: '5. Flashcards', desc: 'Quick memory', icon: Layers },
-            { id: 'materials', label: '6. Notes & PDFs', desc: 'Attached files', icon: BookOpen },
-          ].map((action) => {
-            const Icon = action.icon
-            const isActive = activeTab === action.id
-            return (
-              <button
-                key={action.id}
-                type="button"
-                onClick={() => setActiveTab(action.id as StudyModeTab)}
-                className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
-                  isActive
-                    ? 'border-[#3156A5] bg-[#EEF3FC] text-[#3156A5] shadow-xs'
-                    : 'border-[#E2E6ED] bg-white text-[#475569] hover:border-[#CBD5E1] hover:bg-[#F8FAFC]'
-                }`}
+            {/* Room Selector & New Room */}
+            <div className="flex items-center gap-2 shrink-0">
+              <select
+                value={activeRoom.id}
+                onChange={(e) => switchRoom(e.target.value)}
+                className="rounded-lg border border-[#E2E6ED] bg-white py-1.5 pl-2.5 pr-7 text-xs font-semibold text-[#172033] outline-none focus:border-[#3156A5]"
               >
-                <div className="flex w-full items-center justify-between">
-                  <Icon size={16} className={isActive ? 'text-[#3156A5]' : 'text-[#64748B]'} />
-                  {action.id === 'roadmap' && (
-                    <span className="font-mono text-[10px] font-bold text-emerald-600">
-                      {progressPercent}%
-                    </span>
-                  )}
-                </div>
-                <span className="mt-1.5 text-xs font-bold">{action.label}</span>
-                <span className="text-[10px] text-[#94A3B8]">{action.desc}</span>
-              </button>
-            )
-          })}
+                {rooms.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setShowNewRoomModal(true)}
+                className="h-8 gap-1 px-2 text-xs"
+              >
+                <Plus size={13} />
+                <span>New Room</span>
+              </Button>
+            </div>
+          </div>
+
+          {/* 6 Clean Visual Action Cards */}
+          <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+            {[
+              { id: 'roadmap', label: '1. Roadmap', desc: 'Track syllabus', icon: Compass },
+              { id: 'tutor', label: '2. AI Tutor', desc: 'Ask any doubt', icon: GraduationCap },
+              { id: 'flowchart', label: '3. Flowchart', desc: 'Visual concepts', icon: Workflow },
+              { id: 'exam', label: '4. Practice Exam', desc: 'University tests', icon: FileCheck },
+              { id: 'flashcards', label: '5. Flashcards', desc: 'Quick memory', icon: Layers },
+              { id: 'materials', label: '6. Notes & PDFs', desc: 'Attached files', icon: BookOpen },
+            ].map((action) => {
+              const Icon = action.icon
+              const isActive = activeTab === action.id
+              return (
+                <button
+                  key={action.id}
+                  type="button"
+                  onClick={() => setActiveTab(action.id as StudyModeTab)}
+                  className={`flex flex-col items-start rounded-xl border p-2.5 text-left transition-all ${
+                    isActive
+                      ? 'border-[#3156A5] bg-[#EEF3FC] text-[#3156A5] shadow-xs'
+                      : 'border-[#E2E6ED] bg-white text-[#475569] hover:border-[#CBD5E1] hover:bg-[#F8FAFC]'
+                  }`}
+                >
+                  <div className="flex w-full items-center justify-between">
+                    <Icon size={16} className={isActive ? 'text-[#3156A5]' : 'text-[#64748B]'} />
+                    {action.id === 'roadmap' && (
+                      <span className="font-mono text-[10px] font-bold text-emerald-600">
+                        {progressPercent}%
+                      </span>
+                    )}
+                  </div>
+                  <span className="mt-1.5 text-xs font-bold">{action.label}</span>
+                  <span className="text-[10px] text-[#94A3B8]">{action.desc}</span>
+                </button>
+              )
+            })}
+          </div>
         </div>
       </div>
 
       {/* Main Content Area */}
       <div className="flex-1 overflow-y-auto p-6">
-        <div className="mx-auto max-w-4xl space-y-6">
+        <div className={`mx-auto space-y-6 ${activeTab === 'flowchart' ? 'max-w-7xl' : 'max-w-6xl'}`}>
           {/* TAB 1: SYLLABUS ROADMAP */}
           {activeTab === 'roadmap' && (
             <div className="space-y-6">

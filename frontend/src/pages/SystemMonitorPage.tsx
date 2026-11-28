@@ -107,7 +107,7 @@ export function SystemMonitorPage() {
         )}
 
         {activeHardware && (
-          <div className="mx-auto max-w-[1500px] space-y-5">
+          <div className="mx-auto max-w-6xl space-y-5">
             <HardwareOverview
               hardware={activeHardware}
               onRefresh={refreshHardwareData}

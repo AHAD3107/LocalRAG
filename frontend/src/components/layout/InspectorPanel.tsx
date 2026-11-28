@@ -66,10 +66,10 @@ export function InspectorPanel({ collapsed, onToggle }: { collapsed: boolean; on
 
   return (
     <aside className="flex w-[340px] xl:w-[380px] shrink-0 flex-col border-l border-[#E2E6ED] bg-white">
-      <div className="flex h-[68px] items-center justify-between border-b border-[#E2E6ED] px-4">
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-[#E2E6ED] px-4">
         <div className="min-w-0 pr-2">
-          <h2 className="text-sm font-semibold text-[#172033]">Retrieval & Agent Inspector</h2>
-          <p className="mt-0.5 truncate text-xs text-[#94A3B8]" title={evidence?.query || 'Evidence for the latest answer'}>
+          <h2 className="text-xs font-bold text-[#172033]">Retrieval & Agent Inspector</h2>
+          <p className="mt-0.5 truncate text-[11px] text-[#94A3B8]" title={evidence?.query || 'Evidence for the latest answer'}>
             {evidence?.query ? `Query: ${evidence.query}` : 'Evidence & traces for latest answer'}
           </p>
         </div>
@@ -78,8 +78,9 @@ export function InspectorPanel({ collapsed, onToggle }: { collapsed: boolean; on
           size="icon"
           onClick={onToggle}
           aria-label="Collapse retrieval inspector"
+          className="h-8 w-8"
         >
-          <PanelRightClose size={18} />
+          <PanelRightClose size={17} />
         </Button>
       </div>
 

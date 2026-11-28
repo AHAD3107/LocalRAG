@@ -51,18 +51,18 @@ export function Sidebar({
         collapsed ? 'w-[68px]' : 'w-[240px]',
       )}
     >
-      <div className="flex h-[68px] items-center justify-between px-4">
+      <div className="flex h-16 shrink-0 items-center justify-between border-b border-[#E2E6ED] px-4">
         <button
           type="button"
           onClick={() => navigate('/')}
-          className="flex min-w-0 items-center gap-2 text-left"
+          className="flex min-w-0 items-center gap-2.5 text-left"
           aria-label="Go to chat"
         >
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#3156A5] text-white">
-            <Sparkles size={17} />
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#3156A5] text-white shadow-xs">
+            <Sparkles size={16} />
           </span>
           {!collapsed && (
-            <span className="text-[15px] font-semibold tracking-tight text-[#172033]">LocalRAG</span>
+            <span className="text-sm font-bold tracking-tight text-[#172033]">LocalRAG</span>
           )}
         </button>
         <Button
@@ -71,21 +71,22 @@ export function Sidebar({
           onClick={onToggle}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="h-8 w-8"
         >
-          {collapsed ? <Menu size={18} /> : <PanelLeftClose size={18} />}
+          {collapsed ? <Menu size={17} /> : <PanelLeftClose size={17} />}
         </Button>
       </div>
 
-      <div className="px-3">
+      <div className="mt-3 px-3">
         <Button
           variant="primary"
-          className={cn('w-full', collapsed && 'px-0')}
+          className={cn('w-full h-9 text-xs font-semibold', collapsed && 'px-0')}
           onClick={() => {
             createSession()
             navigate('/')
           }}
         >
-          <MessageSquarePlus size={17} />
+          <MessageSquarePlus size={16} />
           {!collapsed && 'New chat'}
         </Button>
       </div>
