@@ -442,7 +442,7 @@ export function StudyRoomPage() {
 
       {/* Student Quick-Start Compass */}
       <div className="border-b border-[#E2E6ED] bg-[#F8FAFC] px-6 py-3.5">
-        <div className={`mx-auto ${activeTab === 'flowchart' ? 'max-w-7xl' : 'max-w-6xl'}`}>
+        <div className={`mx-auto ${activeTab === 'flowchart' ? 'max-w-[1600px] w-full' : 'max-w-6xl'}`}>
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0">
               <h2 className="text-sm font-bold text-[#172033] flex items-center gap-2">
@@ -524,7 +524,7 @@ export function StudyRoomPage() {
 
       {/* Main Content Area */}
       <div className="flex-1 overflow-y-auto p-6">
-        <div className={`mx-auto space-y-6 ${activeTab === 'flowchart' ? 'max-w-7xl' : 'max-w-6xl'}`}>
+        <div className={`mx-auto space-y-6 ${activeTab === 'flowchart' ? 'max-w-[1600px] w-full' : 'max-w-6xl'}`}>
           {/* TAB 1: SYLLABUS ROADMAP */}
           {activeTab === 'roadmap' && (
             <div className="space-y-6">
