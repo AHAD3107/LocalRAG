@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { Send, Square, Bot, User, BookOpen, Loader2, Paperclip } from 'lucide-react'
+import { Send, Square, Bot, User, BookOpen, Loader2, Paperclip, Sparkles, Workflow } from 'lucide-react'
 import { MainHeader } from '@/components/layout/MainHeader'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Button } from '@/components/ui/Button'
@@ -15,6 +15,11 @@ interface Message {
     score: number
     text: string
   }>
+  activity_log?: string[]
+  citations?: string[]
+  step_count?: number
+  latency_ms?: number
+  mode?: 'rag' | 'agent'
 }
 
 export function ChatPage() {
@@ -23,6 +28,7 @@ export function ChatPage() {
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
+  const [interactionMode, setInteractionMode] = useState<'rag' | 'agent'>('agent')
   const fileInputRef = useRef<HTMLInputElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
@@ -98,8 +104,10 @@ export function ChatPage() {
     setInput('')
     setIsLoading(true)
 
+    const endpoint = interactionMode === 'agent' ? '/api/agent' : '/api/query'
+
     try {
-      const response = await fetch('/api/query', {
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -117,12 +125,21 @@ export function ChatPage() {
         role: 'assistant',
         content: data.answer || 'No response returned from the server.',
         sources: data.sources || [],
+        activity_log: data.activity_log || [],
+        citations: data.citations || [],
+        step_count: data.step_count || 0,
+        latency_ms: data.total_latency_ms || 0,
+        mode: interactionMode,
       }
 
       setMessages((prev) => [...prev, assistantMessage])
       setEvidence({
         sources: data.sources || [],
         query: question,
+        activity_log: data.activity_log || [],
+        citations: data.citations || [],
+        step_count: data.step_count || 0,
+        latency_ms: data.total_latency_ms || 0,
       })
     } catch (error) {
       const errorMessage: Message = {
@@ -145,7 +162,7 @@ export function ChatPage() {
           <EmptyState
             icon={<Send size={20} />}
             title="Start a conversation"
-            description="Ask a question about your indexed PDF documents. Answers and citations will appear here."
+            description="Ask a question about your indexed PDF documents. Answers, agent tool traces, and citations will appear here."
           />
         ) : (
           <div className="mx-auto flex max-w-4xl flex-col gap-6">
@@ -156,7 +173,7 @@ export function ChatPage() {
               >
                 {msg.role === 'assistant' && (
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EAEFF9] text-[#3156A5]">
-                    <Bot size={18} />
+                    {msg.mode === 'agent' ? <Sparkles size={18} /> : <Bot size={18} />}
                   </div>
                 )}
                 <div
@@ -166,26 +183,72 @@ export function ChatPage() {
                       : 'border border-[#E2E6ED] bg-white text-[#172033] shadow-xs'
                   }`}
                 >
+                  {/* Agent Execution Trace */}
+                  {msg.activity_log && msg.activity_log.length > 0 && (
+                    <div className="mb-3 rounded-lg border border-[#E2E6ED] bg-[#F8FAFC] p-2.5 text-xs">
+                      <div className="flex items-center justify-between font-medium text-[#172033]">
+                        <div className="flex items-center gap-1.5 text-[#3156A5]">
+                          <Workflow size={13} />
+                          <span className="font-semibold">Agent Reasoning & Tool Execution</span>
+                        </div>
+                        {msg.step_count ? (
+                          <span className="rounded border border-[#E2E6ED] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#64748B]">
+                            {msg.step_count} step{msg.step_count > 1 ? 's' : ''}
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="mt-2 space-y-1">
+                        {msg.activity_log.map((act, i) => (
+                          <div key={i} className="flex items-center gap-2 text-[11px] text-[#475569]">
+                            <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#EEF3FC] font-mono text-[9px] font-bold text-[#3156A5]">
+                              {i + 1}
+                            </span>
+                            <span>{act}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="whitespace-pre-wrap">{msg.content}</div>
 
-                  {msg.sources && msg.sources.length > 0 && (
+                  {/* Citations and sources */}
+                  {((msg.sources && msg.sources.length > 0) || (msg.citations && msg.citations.length > 0)) && (
                     <div className="mt-3 border-t border-[#E2E6ED] pt-3 text-xs text-[#64748B]">
                       <div className="flex items-center gap-1.5 font-medium text-[#475569]">
                         <BookOpen size={14} />
                         <span>Sources & Citations:</span>
                       </div>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        {msg.sources.map((src, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => setEvidence({ sources: msg.sources || [], query: '' })}
-                            title="Click to view details in inspector"
-                            className="inline-flex items-center rounded-md border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] text-[#334155] transition-colors hover:border-[#3156A5] hover:bg-[#EEF3FC] hover:text-[#3156A5]"
-                          >
-                            {src.filename} (p. {src.page})
-                          </button>
-                        ))}
+                        {msg.sources && msg.sources.length > 0
+                          ? msg.sources.map((src, idx) => (
+                              <button
+                                key={idx}
+                                type="button"
+                                onClick={() =>
+                                  setEvidence({
+                                    sources: msg.sources || [],
+                                    query: '',
+                                    activity_log: msg.activity_log,
+                                    citations: msg.citations,
+                                    step_count: msg.step_count,
+                                    latency_ms: msg.latency_ms,
+                                  })
+                                }
+                                title="Click to view details in inspector"
+                                className="inline-flex items-center rounded-md border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] text-[#334155] transition-colors hover:border-[#3156A5] hover:bg-[#EEF3FC] hover:text-[#3156A5]"
+                              >
+                                {src.filename} (p. {src.page})
+                              </button>
+                            ))
+                          : msg.citations?.map((c, idx) => (
+                              <span
+                                key={idx}
+                                className="inline-flex items-center rounded-md border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] text-[#334155]"
+                              >
+                                {c}
+                              </span>
+                            ))}
                       </div>
                     </div>
                   )}
@@ -201,12 +264,16 @@ export function ChatPage() {
             {(isLoading || isUploading) && (
               <div className="flex items-center gap-3">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EAEFF9] text-[#3156A5]">
-                  <Bot size={18} />
+                  {interactionMode === 'agent' ? <Sparkles size={18} /> : <Bot size={18} />}
                 </div>
                 <div className="flex items-center gap-2 rounded-xl border border-[#E2E6ED] bg-white px-4 py-3 text-sm text-[#64748B]">
                   <Loader2 size={16} className="animate-spin text-[#3156A5]" />
                   <span>
-                    {isUploading ? 'Uploading and indexing PDF...' : 'Searching documents and generating response...'}
+                    {isUploading
+                      ? 'Uploading and indexing PDF...'
+                      : interactionMode === 'agent'
+                      ? 'Agent is analyzing request, selecting tools, and reasoning...'
+                      : 'Searching documents and generating response...'}
                   </span>
                 </div>
               </div>
@@ -216,7 +283,44 @@ export function ChatPage() {
         )}
       </div>
 
-      <div className="border-t border-[#E2E6ED] bg-white px-6 py-4">
+      <div className="border-t border-[#E2E6ED] bg-white px-6 py-3">
+        {/* Interaction Mode Selector */}
+        <div className="mx-auto flex max-w-4xl items-center justify-between pb-2 text-xs">
+          <div className="flex items-center gap-2">
+            <span className="font-semibold text-[#172033]">Mode:</span>
+            <div className="flex items-center rounded-lg border border-[#E2E6ED] bg-[#F7F8FA] p-0.5">
+              <button
+                type="button"
+                onClick={() => setInteractionMode('agent')}
+                className={`flex items-center gap-1.5 rounded-md px-3 py-1 font-medium transition-colors ${
+                  interactionMode === 'agent'
+                    ? 'bg-[#3156A5] text-white shadow-xs'
+                    : 'text-[#64748B] hover:text-[#172033]'
+                }`}
+              >
+                <Sparkles size={13} />
+                <span>Agentic AI (Multi-Step Reasoning)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setInteractionMode('rag')}
+                className={`rounded-md px-3 py-1 font-medium transition-colors ${
+                  interactionMode === 'rag'
+                    ? 'bg-white text-[#3156A5] shadow-xs'
+                    : 'text-[#64748B] hover:text-[#172033]'
+                }`}
+              >
+                Direct RAG
+              </button>
+            </div>
+          </div>
+          <span className="text-[11px] text-[#94A3B8]">
+            {interactionMode === 'agent'
+              ? 'Autonomous tool selection, multi-doc reasoning & citations'
+              : 'Direct single-turn similarity lookup'}
+          </span>
+        </div>
+
         <div className="mx-auto flex max-w-4xl items-end gap-2">
           <input
             type="file"
@@ -245,7 +349,11 @@ export function ChatPage() {
               }
             }}
             rows={1}
-            placeholder="Ask a question about your documents... (Press Enter to send)"
+            placeholder={
+              interactionMode === 'agent'
+                ? 'Ask the Agent anything (e.g. Compare Unit 1 & Unit 2, summarize, or ask deep questions)...'
+                : 'Ask a question about your documents... (Press Enter to send)'
+            }
             disabled={isLoading || isUploading}
             className="max-h-32 min-h-10 flex-1 resize-none rounded-lg border border-[#E2E6ED] bg-white px-3 py-[9px] text-sm text-[#172033] outline-none placeholder:text-[#94A3B8] focus:border-[#3156A5] focus:ring-2 focus:ring-[#3156A5]/10 disabled:opacity-50"
           />
@@ -260,7 +368,7 @@ export function ChatPage() {
           </Button>
         </div>
         <p className="mx-auto mt-2 max-w-4xl text-center text-[11px] text-[#94A3B8]">
-          LocalRAG answers strictly using your local documents. Press Enter to send, Shift+Enter for newline.
+          LocalRAG runs 100% offline using your local documents and hardware. Press Enter to send, Shift+Enter for newline.
         </p>
       </div>
     </div>

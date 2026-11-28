@@ -7,6 +7,7 @@ import logging
 from pathlib import Path
 import re
 import tempfile
+import time
 from typing import Annotated, Any
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -15,6 +16,8 @@ from pydantic import BaseModel, Field
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from config import settings
+from src.agent.agent_config import AgentConfig
+from src.agent.orchestrator import AgentOrchestrator
 from src.embeddings.ollama import OllamaClient, OllamaError
 from src.generation.contextualize import contextualize_query
 from src.generation.prompt import build_prompt
@@ -57,6 +60,23 @@ class Source(BaseModel):
 class QueryResponse(BaseModel):
     answer: str
     sources: list[Source]
+
+
+class AgentRequest(BaseModel):
+    question: str
+    model: str | None = None
+    doc_id: str | None = None
+    session_id: str | None = None
+    retrieval_strategy: str | None = None
+
+
+class AgentResponse(BaseModel):
+    answer: str
+    activity_log: list[str] = Field(default_factory=list)
+    citations: list[str] = Field(default_factory=list)
+    step_count: int = 0
+    total_latency_ms: float = 0.0
+    sources: list[Source] = Field(default_factory=list)
 
 
 def _index() -> VectorIndex:
@@ -368,3 +388,62 @@ def query_stream(request: QueryRequest) -> StreamingResponse:
                 client.close()
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+
+@app.post("/agent", response_model=AgentResponse)
+def run_agent(request: AgentRequest) -> AgentResponse:
+    question = request.question.strip()
+    if not question:
+        raise HTTPException(status_code=422, detail="Question must contain non-whitespace text.")
+    model = request.model or settings.chat_model_default
+    config = AgentConfig(
+        model=model,
+        retrieval_strategy=request.retrieval_strategy or "hybrid_rerank",
+        max_iterations=5,
+        timeout_seconds=90.0,
+    )
+    orchestrator = AgentOrchestrator(config=config)
+    session_id = request.session_id or f"web_session_{int(time.time())}"
+    try:
+        state = orchestrator.run(
+            user_query=question,
+            session_id=session_id,
+            model=model,
+            retrieval_strategy=request.retrieval_strategy or "hybrid_rerank",
+            document_scope=request.doc_id,
+        )
+    except Exception as exc:
+        logger.error("Agent execution failed: %s", exc)
+        raise HTTPException(status_code=503, detail=f"The agent service encountered an error: {exc}") from exc
+
+    sources: list[Source] = []
+    for rec in state.records:
+        if isinstance(rec.result, dict):
+            for item in rec.result.get("results", []):
+                sources.append(
+                    Source(
+                        filename=item.get("filename", "unknown"),
+                        page=int(item.get("page_number", 1)),
+                        score=float(item.get("score", 0.0)),
+                        text=item.get("text", ""),
+                    )
+                )
+            for item in rec.result.get("passages", []):
+                sources.append(
+                    Source(
+                        filename=item.get("filename", "unknown"),
+                        page=int(item.get("page_number", 1)),
+                        score=1.0,
+                        text=item.get("text", ""),
+                    )
+                )
+
+    return AgentResponse(
+        answer=state.final_answer or "No response could be generated.",
+        activity_log=state.activity_log,
+        citations=state.citations,
+        step_count=state.step_count,
+        total_latency_ms=state.total_latency_ms,
+        sources=sources,
+    )
+

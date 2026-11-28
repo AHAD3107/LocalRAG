@@ -8,6 +8,7 @@ import {
   Copy,
   Check,
   ExternalLink,
+  Sparkles,
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/utils'
@@ -15,8 +16,9 @@ import { useRetrieval } from '@/context/RetrievalContext'
 
 const tabs = [
   { id: 'sources', label: 'Sources' },
-  { id: 'chunks', label: 'Retrieved chunks' },
+  { id: 'chunks', label: 'Chunks' },
   { id: 'context', label: 'Context' },
+  { id: 'trace', label: 'Agent Trace' },
 ] as const
 
 type TabId = (typeof tabs)[number]['id']
@@ -28,6 +30,8 @@ export function InspectorPanel({ collapsed, onToggle }: { collapsed: boolean; on
 
   const sources = evidence?.sources || []
   const hasEvidence = sources.length > 0
+  const activityLog = evidence?.activity_log || []
+  const hasTrace = activityLog.length > 0
 
   const assembledContext = sources
     .map((src, i) => `[Source ${i + 1}: ${src.filename}, page ${src.page}]\n${src.text}`)
@@ -64,9 +68,9 @@ export function InspectorPanel({ collapsed, onToggle }: { collapsed: boolean; on
     <aside className="flex w-[340px] xl:w-[380px] shrink-0 flex-col border-l border-[#E2E6ED] bg-white">
       <div className="flex h-[68px] items-center justify-between border-b border-[#E2E6ED] px-4">
         <div className="min-w-0 pr-2">
-          <h2 className="text-sm font-semibold text-[#172033]">Retrieval inspector</h2>
+          <h2 className="text-sm font-semibold text-[#172033]">Retrieval & Agent Inspector</h2>
           <p className="mt-0.5 truncate text-xs text-[#94A3B8]" title={evidence?.query || 'Evidence for the latest answer'}>
-            {evidence?.query ? `Query: ${evidence.query}` : 'Evidence for the latest answer'}
+            {evidence?.query ? `Query: ${evidence.query}` : 'Evidence & traces for latest answer'}
           </p>
         </div>
         <Button
@@ -81,10 +85,12 @@ export function InspectorPanel({ collapsed, onToggle }: { collapsed: boolean; on
 
       <div className="flex gap-1 border-b border-[#E2E6ED] px-3 py-2">
         {tabs.map((tab) => {
-          const count =
-            tab.id === 'sources' || tab.id === 'chunks'
-              ? sources.length
-              : null
+          let count: number | null = null
+          if (tab.id === 'sources' || tab.id === 'chunks') {
+            count = sources.length
+          } else if (tab.id === 'trace') {
+            count = activityLog.length
+          }
 
           return (
             <button
@@ -92,7 +98,7 @@ export function InspectorPanel({ collapsed, onToggle }: { collapsed: boolean; on
               type="button"
               onClick={() => setActiveTab(tab.id)}
               className={cn(
-                'flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors',
+                'flex items-center gap-1 rounded-md px-2 py-1.5 text-xs font-medium transition-colors',
                 activeTab === tab.id
                   ? 'bg-[#EEF3FC] text-[#3156A5]'
                   : 'text-[#64748B] hover:bg-[#F7F8FA] hover:text-[#172033]',
@@ -283,6 +289,67 @@ export function InspectorPanel({ collapsed, onToggle }: { collapsed: boolean; on
                 <div className="max-h-[calc(100vh-220px)] overflow-y-auto rounded-lg border border-[#E2E6ED] bg-[#F7F8FA] p-3 font-mono text-[11px] leading-relaxed text-[#334155] whitespace-pre-wrap select-text">
                   {assembledContext}
                 </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 4: AGENT TRACE */}
+        {activeTab === 'trace' && (
+          <div>
+            {!hasTrace ? (
+              <div className="py-12 text-center">
+                <Sparkles className="mx-auto text-[#CBD5E1]" size={28} />
+                <h3 className="mt-3 text-sm font-semibold text-[#172033]">No agent trace yet</h3>
+                <p className="mx-auto mt-1 max-w-[220px] text-xs leading-5 text-[#64748B]">
+                  Send a question with <strong>Agentic AI</strong> mode enabled to observe the agent selecting tools and reasoning over documents.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between text-xs text-[#64748B]">
+                  <span className="font-medium text-[#172033]">
+                    {activityLog.length} Execution Steps
+                  </span>
+                  {evidence?.latency_ms ? (
+                    <span className="font-mono text-[10px] font-medium text-[#0284C7] bg-[#EBF5FB] px-1.5 py-0.5 rounded">
+                      {evidence.latency_ms.toFixed(0)} ms
+                    </span>
+                  ) : null}
+                </div>
+
+                <div className="space-y-2">
+                  {activityLog.map((act, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-start gap-2.5 rounded-lg border border-[#E2E6ED] bg-white p-2.5 shadow-xs"
+                    >
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#EEF3FC] text-[10px] font-bold text-[#3156A5]">
+                        {idx + 1}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-medium text-[#172033]">{act}</p>
+                        <span className="text-[10px] font-medium text-emerald-600">✓ Completed</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {evidence?.citations && evidence.citations.length > 0 && (
+                  <div className="mt-4 border-t border-[#E2E6ED] pt-3">
+                    <h4 className="mb-2 text-xs font-semibold text-[#172033]">Grounded Citations:</h4>
+                    <div className="space-y-1.5">
+                      {evidence.citations.map((c, i) => (
+                        <div
+                          key={i}
+                          className="rounded border border-[#E2E6ED] bg-[#F8FAFC] p-2 font-mono text-[11px] text-[#334155]"
+                        >
+                          {c}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

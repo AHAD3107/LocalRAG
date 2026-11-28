@@ -10,6 +10,10 @@ export interface SourceItem {
 export interface RetrievalEvidence {
   sources: SourceItem[]
   query?: string
+  activity_log?: string[]
+  step_count?: number
+  latency_ms?: number
+  citations?: string[]
 }
 
 interface RetrievalContextType {
