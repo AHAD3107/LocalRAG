@@ -11,6 +11,7 @@ Does not launch secondary inference processes or disrupt active models.
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import subprocess
 from typing import Any
@@ -256,4 +257,143 @@ def format_metrics_for_display(
         gpu_temp_str = "N/A"
 
     return cpu_str, ram_str, gpu_util_str, gpu_vram_str, gpu_temp_str
+
+
+def get_localrag_resource_metrics() -> dict[str, Any]:
+    """Collect resources attributable to this LocalRAG process tree.
+
+    Frontend and Ollama processes are included when Ollama is running as a child
+    or descendant of the current process tree.  This is kept separate from
+    whole-machine telemetry so the UI can describe LocalRAG's own footprint.
+    """
+    current = psutil.Process(os.getpid())
+    processes = [current]
+
+    try:
+        for process in psutil.process_iter(["pid", "name", "username"]):
+            try:
+                name = (process.info.get("name") or "").lower()
+                if "ollama" in name:
+                    processes.append(process)
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+    except Exception as exc:
+        logger.debug("Could not scan Ollama processes: %s", exc)
+
+    unique: dict[int, psutil.Process] = {}
+    for process in processes:
+        try:
+            unique[process.pid] = process
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+
+    cpu_pct = 0.0
+    rss_bytes = 0
+    process_count = 0
+    for process in unique.values():
+        try:
+            cpu_pct += float(process.cpu_percent(interval=None))
+            rss_bytes += int(process.memory_info().rss)
+            process_count += 1
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+
+    gpu_vram_mb = 0.0
+    gpu_util_pct: float | None = None
+    gpu_name = "GPU unavailable"
+    gpu = get_gpu_metrics()
+    if gpu:
+        gpu_name = gpu.get("name", gpu_name)
+        gpu_util_pct = gpu.get("utilization_pct")
+
+    binary = shutil.which("nvidia-smi")
+    if binary:
+        try:
+            proc = subprocess.run(
+                [
+                    binary,
+                    "--query-compute-apps=pid,used_memory",
+                    "--format=csv,noheader,nounits",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=1.5,
+                check=False,
+            )
+            if proc.returncode == 0:
+                app_pids = set(unique)
+                for line in proc.stdout.strip().splitlines():
+                    parts = [part.strip() for part in line.split(",")]
+                    if len(parts) >= 2:
+                        try:
+                            pid = int(parts[0])
+                            used_mb = float(parts[1])
+                        except (ValueError, TypeError):
+                            continue
+                        if pid in app_pids:
+                            gpu_vram_mb += used_mb
+        except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
+            pass
+
+    system_ram = psutil.virtual_memory()
+    gpu_total_mb = (gpu or {}).get("vram_total_mb", 0.0)
+    gpu_vram_pct = (
+        round((gpu_vram_mb / gpu_total_mb) * 100.0, 1)
+        if gpu_total_mb
+        else 0.0
+    )
+
+    return {
+        "cpu_pct": round(cpu_pct, 1),
+        "memory_gb": round(rss_bytes / (1024 ** 3), 2),
+        "memory_pct": round((rss_bytes / system_ram.total) * 100.0, 2) if system_ram.total else 0.0,
+        "gpu_util_pct": gpu_util_pct,
+        "gpu_vram_mb": round(gpu_vram_mb, 1),
+        "gpu_vram_pct": gpu_vram_pct,
+        "gpu_name": gpu_name,
+        "process_count": process_count,
+    }
+
+
+def format_resource_visualization() -> str:
+    """Build an anime field-console resource visualization for the frontend."""
+    metrics = get_localrag_resource_metrics()
+
+    cpu = max(0.0, min(float(metrics["cpu_pct"]), 100.0))
+    memory_pct = max(0.0, min(float(metrics["memory_pct"]), 100.0))
+    gpu_util = metrics["gpu_util_pct"]
+    gpu = 0.0 if gpu_util is None else max(0.0, min(float(gpu_util), 100.0))
+    vram_pct = max(0.0, min(float(metrics["gpu_vram_pct"]), 100.0))
+
+    def gauge(label: str, value: float, detail: str, mark: str) -> str:
+        return (
+            '<article class="spirit-gauge">'
+            f'<div class="gauge-heading"><span class="gauge-mark">{mark}</span>'
+            f'<strong>{label}</strong><b>{detail}</b></div>'
+            '<div class="gauge-track"><span class="gauge-fill" '
+            f'style="width:{value:.1f}%"></span></div>'
+            "</article>"
+        )
+
+    gpu_detail = "GPU unavailable" if gpu_util is None else f"{gpu:.0f}%"
+    vram_detail = (
+        f"{metrics['gpu_vram_mb'] / 1024:.2f} GB occupied"
+        if metrics["gpu_vram_mb"] else "No dedicated VRAM"
+    )
+
+    return (
+        '<section class="power-console">'
+        '<div class="power-console-title">'
+        '<div><span class="console-kicker">LOCAL RAG // LIVE POWER</span>'
+        '<h3>Spirit Energy Monitor</h3></div>'
+        f'<span class="console-status">{metrics["process_count"]} active process(es)</span>'
+        "</div>"
+        '<div class="power-gauges">'
+        + gauge("CPU", cpu, f"{cpu:.1f}%", "01")
+        + gauge("MEMORY", memory_pct, f"{metrics['memory_gb']:.2f} GB", "02")
+        + gauge("GPU", gpu, gpu_detail, "03")
+        + gauge("VRAM", vram_pct, vram_detail, "04")
+        + "</div>"
+        "</section>"
+    )
 

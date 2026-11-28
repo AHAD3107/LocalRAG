@@ -210,7 +210,7 @@ def test_retrieve_context_fallback_on_reranker_failure(test_vector_index: Vector
     mock_failing_reranker.rerank.side_effect = RuntimeError("Simulated transformer failure")
 
     with patch("src.retrieval.pipeline.get_reranker", return_value=mock_failing_reranker):
-        # Should gracefully fall back to first-stage hybrid candidates without crashing
+        # A configured reranker threshold must fail closed when it cannot be evaluated.
         matches = retrieve_context(
             query="NetworkX Poset DAG",
             index=test_vector_index,
@@ -218,8 +218,7 @@ def test_retrieve_context_fallback_on_reranker_failure(test_vector_index: Vector
             top_k=2,
             strategy="hybrid_rerank",
         )
-        assert len(matches) > 0
-        assert matches[0][0].chunk_id in ("c1", "c2", "c3")
+        assert matches == []
 
 
 @pytest.mark.anyio

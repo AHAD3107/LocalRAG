@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import uuid
 from pathlib import Path
 from typing import Iterator
 
@@ -28,7 +29,7 @@ def _safe_json_schema_to_python_type(schema, defs):
 
 _client_utils._json_schema_to_python_type = _safe_json_schema_to_python_type
 
-from src.monitoring.system_monitor import format_metrics_for_display
+from src.monitoring.system_monitor import format_resource_visualization
 
 
 def get_api_url() -> str:
@@ -223,6 +224,7 @@ def chat_stream(
     interaction_mode: str = "Mode 1: Direct RAG",
     agent_strategy: str = "hybrid_rerank",
     max_tool_calls: int = 5,
+    request: gr.Request | None = None,
 ) -> Iterator[tuple[str, list[list[str]], str]]:
     """Token-streaming conversational query handler supporting Direct RAG and Agent Assistant."""
     current_history = history or []
@@ -236,7 +238,7 @@ def chat_stream(
         from src.agent.orchestrator import AgentOrchestrator
         from src.agent.agent_config import AgentConfig
 
-        yield "", current_history + [[query_text, "🤖 *Agent Assistant analyzing request & selecting tools...*"]], "🤖 Initializing agent loop..."
+        yield "", current_history + [[query_text, "*Reading your documents and planning a response...*"]], "Getting things ready..."
 
         try:
             config = AgentConfig(
@@ -248,6 +250,7 @@ def chat_stream(
             orchestrator = AgentOrchestrator(config=config)
             state = orchestrator.run(
                 user_query=query_text,
+                session_id=request.session_hash if request is not None else uuid.uuid4().hex,
                 model=model,
                 retrieval_strategy=agent_strategy,
                 document_scope=selected_doc_id,
@@ -260,9 +263,9 @@ def chat_stream(
             citations_md = "\n".join(citations_lines) if citations_lines else "No direct citations retrieved."
 
             sources_panel = (
-                f"### 🤖 Assistant Activity (Agent Mode)\n{activity_md}\n\n"
-                f"### 📑 Supporting Citations\n{citations_md}\n\n"
-                f"*Execution Latency: {state.total_latency_ms:.1f}ms • Steps: {state.step_count}*"
+                f"### What I looked at\n{activity_md}\n\n"
+                f"### Sources\n{citations_md}\n\n"
+                f"*Finished in {state.total_latency_ms:.1f}ms, using {state.step_count} step(s).*"
             )
 
             final_history = current_history + [[query_text, state.final_answer]]
@@ -369,27 +372,292 @@ def delete_ui(document_id: str | None, confirmed: bool) -> tuple[str, dict[str, 
 
 
 CUSTOM_CSS = """
-/* Splash Overlay Screen */
+:root {
+    --paper: #f7f3eb;
+    --paper-deep: #eee8dc;
+    --ink: #2f332f;
+    --muted-ink: #6f766e;
+    --line: #d8d0c2;
+    --terracotta: #b85c43;
+    --terracotta-dark: #924934;
+    --sage: #788b72;
+    --ink-soft: #596057;
+}
+
+:root,
+:host {
+    color-scheme: light !important;
+}
+
+body,
+html,
+gradio-app,
+.gradio-container {
+    background: var(--paper) !important;
+    color: var(--ink) !important;
+    font-family: Georgia, "Times New Roman", serif !important;
+    --body-text-color: var(--ink) !important;
+    --body-text-color-subdued: var(--muted-ink) !important;
+    --block-label-text-color: var(--ink) !important;
+    --input-color: var(--ink) !important;
+    --input-placeholder-color: var(--muted-ink) !important;
+    --block-background-fill: #fffdf8 !important;
+    --block-border-color: var(--line) !important;
+    --input-background-fill: #fffdf8 !important;
+    --button-secondary-background-fill: var(--paper-deep) !important;
+    --button-secondary-text-color: var(--ink) !important;
+}
+
+/* Gradio's component classes can retain dark-theme values even after a custom
+   stylesheet is added.  Declare the actual surface and text colors locally for
+   every interactive and labeled state instead of inheriting theme defaults. */
+.gradio-container,
+.gradio-container .main,
+.gradio-container .contain,
+.gradio-container .block,
+.gradio-container .form,
+.gradio-container .panel,
+.gradio-container .wrap,
+.gradio-container .wrap-inner,
+.gradio-container .wrap-label,
+.gradio-container .block-label,
+.gradio-container .label-wrap,
+.gradio-container details,
+.gradio-container summary,
+.gradio-container .accordion,
+.gradio-container .accordion-button {
+    background: #fffdf8 !important;
+    color: #30352f !important;
+    border-color: #d8d0c2 !important;
+}
+
+.gradio-container details,
+.gradio-container summary,
+.gradio-container .accordion,
+.gradio-container .accordion-button {
+    background: #f7f3eb !important;
+}
+
+.gradio-container details[open] {
+    background: #fffdf8 !important;
+}
+
+.gradio-container .label-wrap,
+.gradio-container .block-label,
+.gradio-container .block-label span,
+.gradio-container summary,
+.gradio-container summary span,
+.gradio-container .accordion *,
+.gradio-container .wrap label,
+.gradio-container .wrap label span,
+.gradio-container .info,
+.gradio-container .info span {
+    color: #30352f !important;
+    -webkit-text-fill-color: #30352f !important;
+}
+
+.gradio-container input,
+.gradio-container textarea,
+.gradio-container select,
+.gradio-container [role="combobox"],
+.gradio-container [role="radiogroup"],
+.gradio-container [role="radio"] {
+    background: #fffdf8 !important;
+    color: #30352f !important;
+    -webkit-text-fill-color: #30352f !important;
+}
+
+.gradio-container [role="radio"] span,
+.gradio-container [role="radio"] p,
+.gradio-container [role="radiogroup"] label,
+.gradio-container [role="radiogroup"] label span {
+    color: #30352f !important;
+}
+
+.gradio-container .file-wrap,
+.gradio-container .file-preview,
+.gradio-container .upload-container,
+.gradio-container [data-testid="upload-dropzone"],
+.gradio-container [data-testid="file"] {
+    background: #fffdf8 !important;
+    color: #30352f !important;
+    border-color: #d8d0c2 !important;
+}
+
+.gradio-container .file-wrap *,
+.gradio-container .file-preview *,
+.gradio-container .upload-container *,
+.gradio-container [data-testid="upload-dropzone"] *,
+.gradio-container [data-testid="file"] * {
+    color: #30352f !important;
+    -webkit-text-fill-color: #30352f !important;
+}
+
+.gradio-container .dropdown-menu,
+.gradio-container .dropdown-arrow,
+.gradio-container [role="listbox"],
+.gradio-container [role="option"] {
+    background: #fffdf8 !important;
+    color: #30352f !important;
+}
+
+.gradio-container [role="option"] * {
+    color: #30352f !important;
+}
+
+body {
+    margin: 0 !important;
+}
+
+.gradio-container {
+    width: 100vw !important;
+    max-width: none !important;
+    box-sizing: border-box !important;
+}
+
+.gradio-container {
+    min-height: 100vh !important;
+    padding: 28px clamp(24px, 5vw, 78px) 48px !important;
+    background-image: radial-gradient(rgba(120, 139, 114, 0.11) 0.7px, transparent 0.7px) !important;
+    background-size: 15px 15px !important;
+}
+
+.gradio-container,
+.gradio-container .prose,
+.gradio-container label,
+.gradio-container label span,
+.gradio-container .wrap,
+.gradio-container .wrap span,
+.gradio-container .wrap p,
+.gradio-container .wrap strong,
+.gradio-container .block-label,
+.gradio-container .markdown,
+.gradio-container h1,
+.gradio-container h2,
+.gradio-container h3,
+.gradio-container p {
+    color: var(--ink) !important;
+}
+
+.gradio-container .secondary,
+.gradio-container .secondary span,
+.gradio-container button:not(.primary-button),
+.gradio-container button:not(.primary-button) span,
+.gradio-container .options,
+.gradio-container .option {
+    color: var(--ink) !important;
+}
+
+.gradio-container .options,
+.gradio-container .option {
+    background: #fffdf8 !important;
+}
+
+button,
+input,
+textarea,
+select,
+.gradio-container .label,
+.gradio-container .wrap,
+.gradio-container .info,
+.gradio-container .secondary {
+    font-family: "Segoe UI", Arial, sans-serif !important;
+}
+
+.gradio-container button {
+    border-radius: 7px !important;
+    box-shadow: none !important;
+    transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.18s ease !important;
+}
+
+.gradio-container button:hover {
+    transform: translateY(-1px);
+}
+
+.gradio-container input,
+.gradio-container textarea,
+.gradio-container select,
+.gradio-container .wrap,
+.gradio-container .block {
+    background: #fffdf8 !important;
+    color: var(--ink) !important;
+    border-color: var(--line) !important;
+    border-radius: 7px !important;
+    box-shadow: none !important;
+}
+
+.gradio-container input::placeholder,
+.gradio-container textarea::placeholder {
+    color: var(--muted-ink) !important;
+    opacity: 1 !important;
+}
+
+.gradio-container input[type="text"],
+.gradio-container input[type="number"],
+.gradio-container textarea {
+    color: var(--ink) !important;
+    -webkit-text-fill-color: var(--ink) !important;
+}
+
+.gradio-container .chatbot,
+.gradio-container .chatbot *,
+.gradio-container .message,
+.gradio-container .message * {
+    color: var(--ink) !important;
+}
+
+.gradio-container .chatbot .message.user {
+    background: #e7eee2 !important;
+}
+
+.gradio-container .chatbot .message.bot {
+    background: #fffdf8 !important;
+}
+
+.gradio-container .block,
+.gradio-container .form,
+.gradio-container .panel,
+.gradio-container .gap {
+    background: transparent !important;
+    color: var(--ink) !important;
+}
+
+.gradio-container .block:not(.chatbot),
+.gradio-container .form {
+    border-color: var(--line) !important;
+}
+
+.gradio-container .secondary {
+    background: var(--paper-deep) !important;
+    color: var(--ink) !important;
+    border-color: var(--line) !important;
+}
+
+.gradio-container input:focus,
+.gradio-container textarea:focus {
+    border-color: var(--terracotta) !important;
+    box-shadow: 0 0 0 2px rgba(184, 92, 67, 0.12) !important;
+}
+
+/* A brief, understated welcome rather than a product splash screen. */
 .splash-overlay {
     position: fixed;
-    top: 0;
-    left: 0;
+    inset: 0;
     width: 100vw;
     height: 100vh;
-    background: radial-gradient(circle at center, #111827 0%, #030712 100%);
+    background: var(--paper);
     z-index: 999999;
     display: flex;
     justify-content: center;
     align-items: center;
-    animation: splashFade 2.2s cubic-bezier(0.77, 0, 0.175, 1) forwards;
+    animation: splashFade 1.4s ease-out forwards;
     pointer-events: none;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: Georgia, "Times New Roman", serif;
 }
 
 @keyframes splashFade {
     0% { opacity: 1; visibility: visible; }
     72% { opacity: 1; visibility: visible; }
-    94% { opacity: 0; visibility: visible; }
     100% { opacity: 0; visibility: hidden; display: none; }
 }
 
@@ -398,149 +666,70 @@ CUSTOM_CSS = """
     display: flex;
     flex-direction: column;
     align-items: center;
-    animation: splashContentRise 1.2s ease-out forwards;
+    animation: splashContentRise 0.8s ease-out forwards;
 }
 
 @keyframes splashContentRise {
-    0% { transform: translateY(20px) scale(0.96); opacity: 0; }
-    40% { transform: translateY(0) scale(1); opacity: 1; }
-    100% { transform: translateY(0) scale(1); opacity: 1; }
-}
-
-.splash-spinner-ring {
-    position: relative;
-    width: 76px;
-    height: 76px;
-    margin-bottom: 22px;
-    border-radius: 50%;
-    border: 3px solid rgba(99, 102, 241, 0.15);
-    border-top: 3px solid #6366f1;
-    border-right: 3px solid #a855f7;
-    animation: spin 1s linear infinite;
-    box-shadow: 0 0 25px rgba(99, 102, 241, 0.4);
-}
-
-.spinner-core {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    width: 14px;
-    height: 14px;
-    background: #ec4899;
-    border-radius: 50%;
-    transform: translate(-50%, -50%);
-    box-shadow: 0 0 15px #ec4899;
-    animation: pulseCore 1.5s ease-in-out infinite alternate;
-}
-
-@keyframes spin {
-    100% { transform: rotate(360deg); }
-}
-
-@keyframes pulseCore {
-    0% { transform: translate(-50%, -50%) scale(0.8); opacity: 0.7; }
-    100% { transform: translate(-50%, -50%) scale(1.3); opacity: 1; }
+    0% { transform: translateY(10px); opacity: 0; }
+    100% { transform: translateY(0); opacity: 1; }
 }
 
 .splash-title {
-    font-size: 40px;
-    font-weight: 800;
+    font-size: 38px;
+    font-weight: 400;
     letter-spacing: -1px;
-    color: #f9fafb;
-    margin: 0 0 6px 0;
+    color: var(--ink);
+    margin: 0 0 8px;
 }
 
 .splash-title span {
-    background: linear-gradient(135deg, #6366f1, #a855f7, #ec4899);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+    color: var(--terracotta);
 }
 
 .splash-subtitle {
     font-size: 14px;
-    color: #9ca3af;
-    margin: 0 0 18px 0;
-    letter-spacing: 0.3px;
+    color: var(--muted-ink);
+    margin: 0;
 }
 
 .splash-status-bar {
-    width: 220px;
-    height: 4px;
-    background: rgba(255, 255, 255, 0.08);
-    border-radius: 9999px;
-    overflow: hidden;
-    margin-bottom: 20px;
+    width: 46px;
+    height: 1px;
+    background: var(--terracotta);
+    margin-top: 22px;
 }
 
-.splash-progress-fill {
-    height: 100%;
-    width: 0%;
-    background: linear-gradient(90deg, #6366f1, #a855f7, #06b6d4);
-    border-radius: 9999px;
-    animation: fillProgress 1.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-@keyframes fillProgress {
-    0% { width: 0%; }
-    40% { width: 60%; }
-    100% { width: 100%; }
-}
-
-.splash-features {
-    display: flex;
-    gap: 10px;
-}
-
-.splash-badge {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 5px 12px;
-    background: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 9999px;
-    font-size: 12px;
-    color: #d1d5db;
-}
-
-.dot-green {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #10b981;
-    box-shadow: 0 0 8px #10b981;
-}
-
-.dot-blue {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #3b82f6;
-    box-shadow: 0 0 8px #3b82f6;
-}
-
-.dot-purple {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #a855f7;
-    box-shadow: 0 0 8px #a855f7;
-}
-
-/* Hero Header on Page */
 .hero-banner {
-    background: linear-gradient(135deg, rgba(30, 41, 59, 0.75) 0%, rgba(15, 23, 42, 0.9) 100%);
-    border: 1px solid rgba(99, 102, 241, 0.25);
-    border-radius: 14px;
-    padding: 20px 26px;
+    background: rgba(255, 253, 248, 0.72);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 24px 28px;
     margin-bottom: 16px;
-    box-shadow: 0 8px 32px -4px rgba(0, 0, 0, 0.35);
-    backdrop-filter: blur(12px);
-    transition: border-color 0.3s ease;
+    box-shadow: 0 8px 24px rgba(79, 63, 45, 0.06);
+    position: relative;
+    overflow: hidden;
 }
 
-.hero-banner:hover {
-    border-color: rgba(99, 102, 241, 0.45);
+.hero-banner::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 7px;
+    height: 100%;
+    background: var(--terracotta);
+}
+
+.hero-banner::after {
+    content: "FIELD NOTES";
+    position: absolute;
+    right: 24px;
+    bottom: 12px;
+    color: var(--sage);
+    font: 10px/1 "Segoe UI", Arial, sans-serif;
+    letter-spacing: 2px;
+    opacity: 0.7;
+    transform: rotate(-4deg);
 }
 
 .hero-header {
@@ -549,70 +738,59 @@ CUSTOM_CSS = """
     align-items: center;
     flex-wrap: wrap;
     gap: 14px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
 }
 
 .hero-title {
-    font-size: 26px;
-    font-weight: 800;
-    letter-spacing: -0.5px;
+    font-size: 29px;
+    font-weight: 400;
+    letter-spacing: -0.8px;
     margin: 0;
-    color: #f8fafc;
+    color: var(--ink);
     display: flex;
     align-items: center;
     gap: 10px;
 }
 
 .hero-title .highlight {
-    background: linear-gradient(135deg, #6366f1, #a855f7);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+    color: var(--terracotta);
 }
 
 .hero-version-tag {
     font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.5px;
+    font-weight: 400;
+    letter-spacing: 0.4px;
     padding: 3px 8px;
-    border-radius: 6px;
-    background: rgba(99, 102, 241, 0.2);
-    color: #818cf8;
-    border: 1px solid rgba(99, 102, 241, 0.3);
+    border-radius: 4px;
+    background: var(--paper-deep);
+    color: var(--muted-ink);
+    border: 1px solid var(--line);
 }
 
 .hero-desc {
     font-size: 14px;
-    color: #94a3b8;
-    margin: 4px 0 0 0;
+    color: var(--muted-ink);
+    margin: 5px 0 0;
 }
 
 .system-status-pill {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 14px;
-    border-radius: 9999px;
-    background: rgba(16, 185, 129, 0.1);
-    border: 1px solid rgba(16, 185, 129, 0.3);
-    color: #34d399;
+    padding: 6px 12px;
+    border-radius: 5px;
+    background: #edf2e9;
+    border: 1px solid #cbd8c5;
+    color: #52674d;
     font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.5px;
+    font-weight: 500;
 }
 
 .live-pulse {
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: #10b981;
-    box-shadow: 0 0 10px #10b981;
-    animation: livePulseAnim 1.8s infinite ease-in-out;
-}
-
-@keyframes livePulseAnim {
-    0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-    70% { transform: scale(1.1); box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
-    100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    background: var(--sage);
 }
 
 .hero-tags {
@@ -626,117 +804,359 @@ CUSTOM_CSS = """
     align-items: center;
     padding: 4px 10px;
     font-size: 12px;
-    font-weight: 500;
-    border-radius: 8px;
-    background: rgba(255, 255, 255, 0.04);
-    color: #cbd5e1;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    font-weight: 400;
+    border-radius: 4px;
+    background: var(--paper-deep);
+    color: var(--muted-ink);
+    border: 1px solid var(--line);
+}
+
+.section-heading {
+    color: var(--ink);
+    font-size: 18px;
+    font-weight: 400;
+    margin: 4px 0 12px;
+}
+
+.primary-button {
+    background: var(--terracotta) !important;
+    border-color: var(--terracotta) !important;
+    color: white !important;
+}
+
+.primary-button:hover {
+    background: var(--terracotta-dark) !important;
+}
+
+.workspace {
+    align-items: stretch !important;
+    gap: 24px !important;
+    width: 100% !important;
+    margin: 0 !important;
+}
+
+.shelf-panel,
+.conversation-panel {
+    background: rgba(255, 253, 248, 0.72) !important;
+    border: 1px solid var(--line) !important;
+    border-radius: 9px !important;
+    box-shadow: 0 8px 24px rgba(79, 63, 45, 0.05) !important;
+    padding: 22px !important;
+    box-sizing: border-box !important;
+    position: relative;
+}
+
+.gradio-container .shelf-panel,
+.gradio-container .conversation-panel {
+    background: rgba(255, 253, 248, 0.88) !important;
+}
+
+.gradio-container .shelf-panel {
+    border-top: 4px solid var(--terracotta) !important;
+}
+
+.gradio-container .conversation-panel {
+    border-top: 4px solid var(--sage) !important;
+}
+
+.power-console {
+    position: relative;
+    overflow: hidden;
+    padding: 18px 20px 16px;
+    margin: 0 0 18px;
+    border: 1px solid #bfc8b6;
+    border-radius: 18px 18px 18px 4px;
+    background:
+        linear-gradient(135deg, rgba(255, 255, 255, 0.92), rgba(232, 240, 227, 0.82)),
+        repeating-linear-gradient(135deg, transparent 0 14px, rgba(120, 139, 114, 0.08) 14px 15px);
+    box-shadow: 8px 8px 0 #dde5d7, 0 12px 28px rgba(79, 63, 45, 0.08);
+    font-family: "Segoe UI", Arial, sans-serif;
+}
+
+.power-console::after {
+    content: "✦";
+    position: absolute;
+    right: 18px;
+    top: 14px;
+    color: #d9a7b3;
+    font-size: 26px;
+    opacity: 0.75;
+    transform: rotate(10deg);
+}
+
+.power-console-title {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 14px;
+    padding-right: 24px;
+}
+
+.power-console-title h3 {
+    margin: 3px 0 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 21px;
+    letter-spacing: -0.4px;
+    color: #30352f !important;
+}
+
+.console-kicker {
+    color: #788b72;
+    font-size: 10px;
+    letter-spacing: 2.2px;
+    font-weight: 800;
+}
+
+.console-status {
+    flex: 0 0 auto;
+    padding: 5px 9px;
+    border: 1px solid #d2d9cc;
+    border-radius: 999px;
+    background: #fffdf8;
+    color: #596057;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.power-gauges {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(120px, 1fr));
+    gap: 12px;
+}
+
+.spirit-gauge {
+    min-width: 0;
+    padding: 10px 10px 12px;
+    border-left: 3px solid #b85c43;
+    border-radius: 6px 12px 12px 6px;
+    background: rgba(255, 253, 248, 0.86);
+}
+
+.gauge-heading {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 9px;
+    color: #30352f;
+}
+
+.gauge-mark {
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50% 50% 46% 54%;
+    background: #30352f;
+    color: #fffdf8;
+    font-size: 8px;
+    font-weight: 800;
+    transform: rotate(-5deg);
+}
+
+.gauge-heading strong {
+    font-size: 11px;
+    letter-spacing: 1.2px;
+}
+
+.gauge-heading b {
+    color: #924934;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.gauge-track {
+    height: 8px;
+    overflow: hidden;
+    border: 1px solid #d5d7c9;
+    border-radius: 999px;
+    background:
+        repeating-linear-gradient(90deg, #edf0e7 0 7px, #dfe5d7 7px 8px);
+}
+
+.gauge-fill {
+    display: block;
+    height: 100%;
+    min-width: 2px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #788b72 0%, #aebd96 52%, #b85c43 100%);
+    box-shadow: 0 0 8px rgba(184, 92, 67, 0.28);
+    transition: width 0.45s ease;
+}
+
+@media (max-width: 850px) {
+    .power-gauges {
+        grid-template-columns: repeat(2, minmax(120px, 1fr));
+    }
+
+    .power-console-title {
+        align-items: start;
+    }
+}
+
+.shelf-panel {
+    min-width: 280px !important;
+}
+
+.conversation-panel {
+    min-width: 0 !important;
+}
+
+.workspace > .shelf-panel,
+.workspace > .conversation-panel {
+    align-self: stretch !important;
+}
+
+.workspace .row {
+    width: 100% !important;
+}
+
+.shelf-panel > .block,
+.conversation-panel > .block {
+    width: 100% !important;
+}
+
+.workspace .section-heading {
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 12px;
+    margin-bottom: 20px;
+}
+
+.conversation-panel .chatbot {
+    min-height: 52vh !important;
+}
+
+.conversation-panel .chatbot .message {
+    font-family: Georgia, "Times New Roman", serif !important;
+    font-size: 16px !important;
+    line-height: 1.65 !important;
+}
+
+.conversation-panel .chat-actions {
+    align-items: end !important;
+    margin-top: 12px;
+}
+
+.conversation-panel .chat-actions textarea {
+    min-height: 54px !important;
+}
+
+.quiet-note textarea,
+.quiet-note input {
+    color: var(--muted-ink) !important;
+    background: rgba(247, 243, 235, 0.55) !important;
+}
+
+@media (max-width: 850px) {
+    .gradio-container {
+        padding: 18px 14px 32px !important;
+    }
+
+    .workspace {
+        flex-direction: column !important;
+    }
+
+    .shelf-panel {
+        min-width: 0 !important;
+    }
 }
 """
 
 WELCOME_HTML = """
 <div id="welcome-splash" class="splash-overlay">
     <div class="splash-content">
-        <div class="splash-spinner-ring">
-            <div class="spinner-core"></div>
-        </div>
         <h1 class="splash-title">Local<span>RAG</span></h1>
-        <p class="splash-subtitle">Offline AI & Document Intelligence Engine</p>
-        <div class="splash-status-bar">
-            <div class="splash-progress-fill"></div>
-        </div>
-        <div class="splash-features">
-            <span class="splash-badge"><span class="dot-green"></span> NVIDIA GPU Accelerated</span>
-            <span class="splash-badge"><span class="dot-blue"></span> 100% Offline & Private</span>
-            <span class="splash-badge"><span class="dot-purple"></span> Hybrid Search + Reranker</span>
-        </div>
+        <p class="splash-subtitle">A quiet place for your documents.</p>
+        <div class="splash-status-bar"></div>
     </div>
 </div>
 
 <div class="hero-banner">
     <div class="hero-header">
         <div class="hero-title-group">
-            <h1 class="hero-title">Local<span class="highlight">RAG</span> <span class="hero-version-tag">PRO</span></h1>
-            <p class="hero-desc">Ask questions about your local PDF collection with verified offline inference and zero data leakage.</p>
+            <h1 class="hero-title">Local<span class="highlight">RAG</span></h1>
+            <p class="hero-desc">Keep your PDFs close. Ask a question, and we will help you find the passage that answers it.</p>
         </div>
         <div class="hero-indicators">
             <div class="system-status-pill">
                 <span class="live-pulse"></span>
-                <span>SYSTEM ONLINE • 100% OFFLINE</span>
+                <span>Ready on this computer</span>
             </div>
         </div>
     </div>
     <div class="hero-tags">
-        <span class="tech-chip">⚡ NVIDIA RTX 4050 GPU</span>
-        <span class="tech-chip">🔒 Zero Cloud Telemetry</span>
-        <span class="tech-chip">🔍 Dense (nomic-embed) + BM25 Hybrid</span>
-        <span class="tech-chip">🎯 Cross-Encoder Reranker</span>
-        <span class="tech-chip">📑 Page-Level Grounding</span>
+        <span class="tech-chip">Private by default</span>
+        <span class="tech-chip">Answers linked to pages</span>
+        <span class="tech-chip">Works with your local files</span>
     </div>
 </div>
 """
 
 
-with gr.Blocks(title="LocalRAG", css=CUSTOM_CSS) as demo:
+with gr.Blocks(
+    title="LocalRAG",
+    css=CUSTOM_CSS,
+    theme=gr.themes.Soft(primary_hue="orange", neutral_hue="stone"),
+    fill_width=True,
+) as demo:
     gr.HTML(WELCOME_HTML)
 
-    with gr.Accordion("Live System Resource Monitor", open=True):
-        with gr.Row():
-            cpu_metric = gr.Textbox(label="CPU Utilization", value="--", interactive=False, scale=1)
-            ram_metric = gr.Textbox(label="System RAM (Used / Total)", value="--", interactive=False, scale=2)
-            gpu_metric = gr.Textbox(label="GPU Utilization", value="--", interactive=False, scale=2)
-            vram_metric = gr.Textbox(label="GPU VRAM (Used / Total)", value="--", interactive=False, scale=2)
-            temp_metric = gr.Textbox(label="GPU Temperature", value="--", interactive=False, scale=1)
+    resource_visual = gr.HTML(value=format_resource_visualization())
 
-    with gr.Row():
-        with gr.Column(scale=4):
-            gr.Markdown("### Document Management")
-            upload = gr.File(label="PDF document", file_types=[".pdf"], type="filepath")
-            upload_status = gr.Textbox(label="Ingestion status", interactive=False)
+    with gr.Row(elem_classes="workspace"):
+        with gr.Column(scale=3, elem_classes="shelf-panel"):
+            gr.Markdown("### Your reading shelf", elem_classes="section-heading")
+            gr.Markdown("Add a PDF, then choose where you would like me to look.", elem_classes="quiet-note")
+            upload = gr.File(label="Add a PDF", file_types=[".pdf"], type="filepath")
+            upload_status = gr.Textbox(label="Upload note", interactive=False, elem_classes="quiet-note")
             initial_docs = list_documents()
-            document_list = gr.Dropdown(label="Indexed documents", choices=initial_docs, type="value", value=None)
+            document_list = gr.Dropdown(label="Documents on the shelf", choices=initial_docs, type="value", value=None)
 
-            refresh = gr.Button("Refresh documents")
-            refresh_status = gr.Textbox(label="Document refresh status", interactive=False)
+            refresh = gr.Button("Look for changes")
+            refresh_status = gr.Textbox(label="Shelf note", interactive=False, elem_classes="quiet-note")
 
-            confirm_delete = gr.Checkbox(label="I confirm deleting the selected document")
-            delete_status = gr.Textbox(label="Deletion status", interactive=False)
-            delete = gr.Button("Delete selected document")
+            confirm_delete = gr.Checkbox(label="I really want to remove this document")
+            delete_status = gr.Textbox(label="Removal note", interactive=False, elem_classes="quiet-note")
+            delete = gr.Button("Remove selected document")
 
-        with gr.Column(scale=6):
-            gr.Markdown("### Chat & Agent Assistant")
+        with gr.Column(scale=7, elem_classes="conversation-panel"):
+            gr.Markdown("### Ask about your reading", elem_classes="section-heading")
             with gr.Row():
                 mode_selector = gr.Radio(
-                    label="Interaction Mode",
-                    choices=["Mode 1: Direct RAG", "Mode 2: Agent Assistant"],
+                    label="How should I help?",
+                    choices=[
+                        ("Answer directly", "Mode 1: Direct RAG"),
+                        ("Take a closer look", "Mode 2: Agent Assistant"),
+                    ],
                     value="Mode 1: Direct RAG",
                     scale=2,
                 )
                 model_selector = gr.Dropdown(
-                    label="Chat Model",
+                    label="Writing style",
                     choices=AVAILABLE_MODELS,
                     value=DEFAULT_CHAT_MODEL,
                     interactive=True,
                     scale=1,
                 )
                 search_scope = gr.Dropdown(
-                    label="Search Scope",
+                    label="Look through",
                     choices=_scope_choices(initial_docs),
                     value="",
                     type="value",
                     scale=2,
                 )
 
-            with gr.Accordion("Agent Assistant Configuration", open=False):
+            with gr.Accordion("More careful search settings", open=False):
                 with gr.Row():
                     agent_strategy = gr.Dropdown(
-                        label="Retrieval Strategy",
+                        label="Search approach",
                         choices=["hybrid_rerank", "bm25_rerank", "hybrid", "bm25", "dense"],
                         value="hybrid_rerank",
                         scale=2,
                     )
                     max_tool_calls = gr.Slider(
-                        label="Max Agent Tool Calls",
+                        label="How many checks to make",
                         minimum=1,
                         maximum=5,
                         value=5,
@@ -744,13 +1164,13 @@ with gr.Blocks(title="LocalRAG", css=CUSTOM_CSS) as demo:
                         scale=1,
                     )
 
-            chatbot = gr.Chatbot(label="Conversation History", type="tuples", height=350)
-            with gr.Row():
-                question = gr.Textbox(label="Question", placeholder="Ask a question about the indexed documents...", scale=4)
-                ask_btn = gr.Button("Ask", variant="primary", scale=1)
+            chatbot = gr.Chatbot(label="Our conversation", type="tuples", height=500, elem_classes="chatbot")
+            with gr.Row(elem_classes="chat-actions"):
+                question = gr.Textbox(label="Your question", placeholder="What would you like to find?", scale=5)
+                ask_btn = gr.Button("Send", variant="primary", elem_classes="primary-button", scale=1)
 
-            clear_btn = gr.Button("Clear Conversation")
-            sources = gr.Markdown(label="Supporting Sources & Activity")
+            clear_btn = gr.Button("Start over", scale=1)
+            sources = gr.Markdown(label="Notes from the documents", elem_classes="quiet-note")
 
             # Document management UI interactions
             upload.change(upload_ui, inputs=upload, outputs=[upload_status, document_list, search_scope])
@@ -766,14 +1186,14 @@ with gr.Blocks(title="LocalRAG", css=CUSTOM_CSS) as demo:
     # Live system resource monitoring updates
     monitor_timer = gr.Timer(value=2.0)
     monitor_timer.tick(
-        fn=format_metrics_for_display,
+        fn=format_resource_visualization,
         inputs=[],
-        outputs=[cpu_metric, ram_metric, gpu_metric, vram_metric, temp_metric],
+        outputs=resource_visual,
     )
     demo.load(
-        fn=format_metrics_for_display,
+        fn=format_resource_visualization,
         inputs=[],
-        outputs=[cpu_metric, ram_metric, gpu_metric, vram_metric, temp_metric],
+        outputs=resource_visual,
     )
 
 

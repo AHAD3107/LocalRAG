@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 from pathlib import Path
 import tempfile
 import zipfile
@@ -69,6 +70,7 @@ class VectorIndex:
             "chunk_size": self.chunk_size,
             "chunk_overlap": self.chunk_overlap,
             "dimension": int(self.vectors.shape[1]) if self.vectors.ndim == 2 else 0,
+            "vectors_sha256": hashlib.sha256(self.vectors.tobytes()).hexdigest(),
             "chunks": [
                 {
                     "chunk_id": chunk.chunk_id,
@@ -147,6 +149,12 @@ class VectorIndex:
         dimension = metadata.get("dimension")
         if dimension != (int(vectors.shape[1]) if vectors.ndim == 2 else None):
             raise IndexError("persisted vector index dimension metadata is inconsistent")
+        expected_hash = metadata.get("vectors_sha256")
+        actual_hash = hashlib.sha256(vectors.tobytes()).hexdigest()
+        if expected_hash is not None and (
+            not isinstance(expected_hash, str) or expected_hash != actual_hash
+        ):
+            raise IndexError("persisted vector index checksum is inconsistent")
         index = cls(directory, embedding_model, chunk_size, chunk_overlap)
         index.vectors, index.chunks = vectors, chunks
         return index

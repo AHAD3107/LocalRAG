@@ -6,6 +6,7 @@ import json
 import logging
 from pathlib import Path
 import re
+import tempfile
 from typing import Annotated, Any
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
@@ -23,6 +24,7 @@ from src.ingestion.text_splitter import chunk_document
 from src.retrieval.pipeline import retrieve_context
 from src.retrieval.search import search
 from src.storage.vector_index import VectorIndex, IndexError
+from src.api.routes.system import router as system_router
 
 logger = logging.getLogger(__name__)
 app = FastAPI(title="LocalRAG API", version="1.0.0")
@@ -33,6 +35,7 @@ app.add_middleware(
     allow_methods=["DELETE", "GET", "POST"],
     allow_headers=["*"],
 )
+app.include_router(system_router)
 
 _index_lock = asyncio.Lock()
 
@@ -127,6 +130,13 @@ def _sync_delete_document(doc_id: str) -> int:
     return removed
 
 
+def _sync_rollback_document(doc_id: str) -> None:
+    index = _index()
+    removed = index.remove_document(doc_id)
+    if removed:
+        index.save()
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
@@ -171,35 +181,72 @@ async def delete_document(doc_id: str) -> dict[str, int]:
 @app.post("/upload")
 async def upload(file: Annotated[UploadFile, File(...)]) -> dict[str, object]:
     filename = _safe_name(file.filename or "")
-    target = settings.documents_dir / filename
-    if target.exists():
-        raise HTTPException(status_code=409, detail="A document with that filename already exists.")
     content = await file.read(settings.max_upload_bytes + 1)
     if len(content) > settings.max_upload_bytes:
         raise HTTPException(status_code=413, detail="Uploaded file exceeds the configured size limit.")
     if not content.startswith(b"%PDF"):
         raise HTTPException(status_code=415, detail="Uploaded content is not a PDF.")
 
-    temporary = settings.documents_dir / f".{filename}.uploading"
-    temporary.write_bytes(content)
-    result = extract_pdf_result(temporary)
-    if not result.is_usable:
-        temporary.unlink(missing_ok=True)
-        raise HTTPException(status_code=422, detail=result.error_message or "; ".join(result.warnings) or "PDF has no extractable text.")
-
+    settings.documents_dir.mkdir(parents=True, exist_ok=True)
+    temporary_path: Path | None = None
+    indexed = False
     try:
-        async with _index_lock:
-            chunk_count = await asyncio.to_thread(
-                _sync_index_document, filename, result.doc_id or "", result.pages
+        with tempfile.NamedTemporaryFile(
+            dir=settings.documents_dir,
+            prefix=f".{filename}.",
+            suffix=".uploading",
+            delete=False,
+        ) as handle:
+            handle.write(content)
+            temporary_path = Path(handle.name)
+
+        result = extract_pdf_result(temporary_path)
+        if not result.is_usable:
+            raise HTTPException(
+                status_code=422,
+                detail=result.error_message
+                or "; ".join(result.warnings)
+                or "PDF has no extractable text.",
             )
+
+        async with _index_lock:
+            target = settings.documents_dir / filename
+            if target.exists():
+                raise HTTPException(status_code=409, detail="A document with that filename already exists.")
+            try:
+                chunk_count = await asyncio.to_thread(
+                    _sync_index_document, filename, result.doc_id or "", result.pages
+                )
+                indexed = True
+                temporary_path.replace(target)
+            except Exception:
+                if indexed and result.doc_id:
+                    try:
+                        await asyncio.to_thread(_sync_rollback_document, result.doc_id)
+                    except Exception:
+                        logger.exception(
+                            "Failed to roll back index after upload persistence failure for %s",
+                            filename,
+                        )
+                raise
+    except HTTPException:
+        raise
     except (OllamaError, ValueError, OSError) as exc:
-        temporary.unlink(missing_ok=True)
         logger.warning("Upload indexing failed for %s: %s", filename, type(exc).__name__)
         if isinstance(exc, ValueError) and str(exc) == "document is already indexed":
             raise HTTPException(status_code=409, detail="This document is already indexed.") from exc
         raise HTTPException(status_code=503, detail="Document could not be indexed. Check Ollama and configuration.") from exc
-    temporary.replace(target)
-    return {"document_id": result.doc_id, "filename": filename, "status": result.status.value, "chunks": chunk_count, "warnings": result.warnings}
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
+    return {
+        "document_id": result.doc_id,
+        "filename": filename,
+        "status": result.status.value,
+        "chunks": chunk_count,
+        "warnings": result.warnings,
+    }
 
 
 @app.post("/query", response_model=QueryResponse)

@@ -160,10 +160,11 @@ def retrieve_context(
             )
         except Exception as exc:
             logger.warning(
-                "CrossEncoder reranking failed (%s); falling back to BM25 first-stage candidates.",
+                "CrossEncoder reranking failed (%s). Returning no results because "
+                "the configured rejection threshold cannot be evaluated safely.",
                 exc,
             )
-            return bm25_cands[:k]
+            return [] if threshold is not None else bm25_cands[:k]
 
     elif active_strategy == "hybrid_rerank":
         query_vector = client.embed(query, settings.embedding_model)
@@ -192,10 +193,11 @@ def retrieve_context(
             )
         except Exception as exc:
             logger.warning(
-                "CrossEncoder reranking failed (%s); falling back to hybrid first-stage candidates.",
+                "CrossEncoder reranking failed (%s). Returning no results because "
+                "the configured rejection threshold cannot be evaluated safely.",
                 exc,
             )
-            return hybrid_cands[:k]
+            return [] if threshold is not None else hybrid_cands[:k]
 
     else:
         logger.warning("Unrecognized retrieval strategy '%s'; defaulting to dense search.", active_strategy)

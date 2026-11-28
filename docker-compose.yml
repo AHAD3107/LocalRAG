@@ -6,7 +6,7 @@ services:
       API_HOST: 0.0.0.0
       OLLAMA_BASE_URL: http://ollama:11434
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - documents:/app/data/documents
       - index:/app/data/index
@@ -25,7 +25,7 @@ services:
       API_URL: http://api:8000
       FRONTEND_PORT: "7860"
     ports:
-      - "7860:7860"
+      - "127.0.0.1:7860:7860"
     depends_on:
       api:
         condition: service_healthy

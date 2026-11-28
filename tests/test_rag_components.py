@@ -57,6 +57,22 @@ def test_index_rejects_corruption_and_configuration_changes(tmp_path: Path):
         VectorIndex.load(tmp_path, "embed", 50, 0)
 
 
+def test_index_rejects_vector_metadata_mismatch(tmp_path: Path):
+    chunk = chunk_document(Document("doc", "guide.pdf", [ExtractedPage(1, "alpha")]), 50, 0)[0]
+    index = VectorIndex(tmp_path, "embed", 50, 0)
+    index.add([chunk], [[1.0, 0.0]])
+    index.save()
+
+    with np.load(tmp_path / "index.npz", allow_pickle=False) as archive:
+        vectors = np.array(archive["vectors"], copy=True)
+        metadata = archive["metadata"].item()
+    vectors[0, 0] = 0.5
+    np.savez_compressed(tmp_path / "index.npz", vectors=vectors, metadata=np.array(metadata))
+
+    with pytest.raises(Exception, match="checksum"):
+        VectorIndex.load(tmp_path, "embed", 50, 0)
+
+
 def test_windows_persistence_repeated_load_save(tmp_path: Path):
     # 1. Creates a vector index.
     index = VectorIndex(tmp_path, "embed", 50, 0)

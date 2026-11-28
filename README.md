@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/badge/PyMuPDF-1.24-red?style=flat" alt="PyMuPDF">
   <img src="https://img.shields.io/badge/NumPy-2.1-013243?style=flat&logo=numpy&logoColor=white" alt="NumPy">
   <img src="https://img.shields.io/badge/Docker-Compose%20Ready-2496ED?style=flat&logo=docker&logoColor=white" alt="Docker">
-  <img src="https://img.shields.io/badge/Tests-190%20Passed%20(100%25)-brightgreen?style=flat" alt="Tests">
+  <img src="https://img.shields.io/badge/Tests-191%20Collected-blue?style=flat" alt="Tests">
 </p>
 
 <p align="center">
@@ -69,7 +69,7 @@ LocalRAG addresses these challenges through a principled, dual-stage engineering
 | **Autonomous AI Assistant Mode** | Multi-step agent reasoning with dynamic tool selection and reflection. | 8-tool registry, AST/tool_calls parser, anti-cycle execution guard, and 10-turn dialogue context memory. |
 | **Document-Scoped Retrieval** | Isolates searches to a specific document or searches across the entire local corpus. | Metadata-filtered candidate pooling preventing cross-document contamination. |
 | **Live Hardware Telemetry** | Real-time monitoring of CPU, system RAM, GPU load, VRAM, and operating temperature. | Non-blocking telemetry service (`psutil` + `pynvml`/`nvidia-smi`) updated every 2.0s via Gradio timers. |
-| **Atomic Index Serialization** | Prevents index corruption during concurrent uploads or unexpected process terminations. | Staged write-to-temporary file followed by atomic file swap (`index.npz` and `index.json`). |
+| **Validated Index Serialization** | Detects inconsistent vector and metadata files after interrupted writes. | Staged temporary writes, atomic per-file replacement, and vector checksum validation. |
 | **Streaming Responses (SSE)** | Low-latency token generation with real-time UI streaming. | FastAPI Server-Sent Events (`text/event-stream`) streaming token deltas, source citations, and lifecycle events. |
 
 ---
@@ -127,7 +127,7 @@ The following diagram illustrates the nine primary layers of the LocalRAG platfo
    - `data/documents/`: Raw uploaded PDF files organized by document ID.
    - `data/index/index.npz`: Compressed NumPy archive containing 768-dimensional float32 vector embeddings.
    - `data/index/index.json`: Structured chunk text, document mappings, page numbers, and SHA-256 metadata.
-   - Atomic disk writes via temporary file creation and replacement guarantee zero index corruption.
+   - Temporary-file replacement plus vector checksum validation prevents inconsistent data from being served.
 
 8. **Live Telemetry & System Monitoring (`src/monitoring/system_monitor.py`)**  
    Background worker polling every 2.0s using `psutil` and NVIDIA NVML (`pynvml`/`nvidia-smi`), streaming CPU %, host RAM, GPU core utilization, VRAM usage, and GPU temperature.
@@ -185,7 +185,7 @@ The workflow below illustrates how a raw PDF is transformed into an indexed know
 1. **Upload & Validation**: PDF binaries are validated against standard `%PDF` magic bytes and a 10 MB size limit.
 2. **Provenance-Preserving Extraction**: PyMuPDF extracts text page by page, tracking exact 1-indexed page numbers and computing a document SHA-256 hash. Scanned PDFs without extractable text are explicitly caught and reported.
 3. **Recursive Chunking**: Chunks are split at 500 characters with 50-character overlap, respecting paragraph breaks, sentence punctuation, and word boundaries.
-4. **Dual Serialization**: Dense vectors are normalized and saved to `index.npz`; chunk text, page provenance, and filenames are serialized to `index.json` using atomic temporary file swaps.
+4. **Dual Serialization**: Dense vectors are normalized and saved to `index.npz`; chunk text, page provenance, and filenames are serialized to `index.json` using temporary file swaps and checksum validation.
 
 #### Dual-Branch Retrieval & Neural Reranking
 1. **Dense Vector Search**: The user query is embedded via `nomic-embed-text:latest` (768 dimensions). Cosine similarity scores are computed against the index matrix:
@@ -266,7 +266,7 @@ The retrieval pipeline was subjected to a rigorous evaluation benchmark using a 
 | **Citation Document Precision** | **100.0%** (122/122) | $\ge 95.0\%$ | Optimal: Zero cross-document citation leakage |
 | **Citation Page-Level Precision** | **79.5%** (97/122) | $\ge 75.0\%$ | High-precision localized attribution |
 | **Appropriate Abstention Rate** | **60.0%** (12/20) | $\ge 50.0\%$ | Robust defensive behavior on out-of-scope queries |
-| **Automated Test Suite** | **190 Passed (100%)** | 100% | 188 unit/integration passed, 2 live skipped |
+| **Automated Test Suite** | **191 collected** | Must pass | Includes optional live Ollama integration tests |
 
 ---
 
@@ -517,13 +517,14 @@ docker compose up --build
 
 ### Step 6: Run Automated Tests
 
-Execute the 190-test verification suite:
+Execute the full verification suite:
 
 ```powershell
 # Run the complete test suite
 python -m pytest -q
 ```
-*Expected result: `188 passed, 2 skipped in ~20-50s` (100% pass rate; the 2 skipped tests are optional live Ollama integration tests).*
+The live Ollama tests are skipped when the local Ollama service is unavailable. The CI workflow also
+compiles the Python sources after installing the declared dependencies.
 
 ---
 

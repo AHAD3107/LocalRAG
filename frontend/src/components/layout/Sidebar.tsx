@@ -1,0 +1,160 @@
+import { useQuery } from '@tanstack/react-query'
+import {
+  Clock3,
+  FileText,
+  History,
+  Menu,
+  MessageSquarePlus,
+  PanelLeftClose,
+  Search,
+  Settings,
+  Sparkles,
+  Activity,
+} from 'lucide-react'
+import { NavLink, useNavigate } from 'react-router-dom'
+import { getDocuments } from '@/lib/api-client'
+import { cn } from '@/lib/utils'
+import { ConnectionStatus } from '@/components/common/ConnectionStatus'
+import { Button } from '@/components/ui/Button'
+
+const navItems = [
+  { to: '/', label: 'Chat', icon: History },
+  { to: '/documents', label: 'Documents', icon: FileText },
+  { to: '/history', label: 'History', icon: Clock3 },
+  { to: '/system', label: 'System Monitor', icon: Activity },
+  { to: '/settings', label: 'Settings', icon: Settings },
+]
+
+export function Sidebar({
+  collapsed,
+  onToggle,
+}: {
+  collapsed: boolean
+  onToggle: () => void
+}) {
+  const navigate = useNavigate()
+  const documents = useQuery({
+    queryKey: ['documents'],
+    queryFn: getDocuments,
+  })
+
+  return (
+    <aside
+      className={cn(
+        'flex h-full shrink-0 flex-col border-r border-[#E2E6ED] bg-white transition-[width] duration-200',
+        collapsed ? 'w-[68px]' : 'w-[240px]',
+      )}
+    >
+      <div className="flex h-[68px] items-center justify-between px-4">
+        <button
+          type="button"
+          onClick={() => navigate('/')}
+          className="flex min-w-0 items-center gap-2 text-left"
+          aria-label="Go to chat"
+        >
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#3156A5] text-white">
+            <Sparkles size={17} />
+          </span>
+          {!collapsed && (
+            <span className="text-[15px] font-semibold tracking-tight text-[#172033]">LocalRAG</span>
+          )}
+        </button>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={onToggle}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {collapsed ? <Menu size={18} /> : <PanelLeftClose size={18} />}
+        </Button>
+      </div>
+
+      <div className="px-3">
+        <Button
+          variant="primary"
+          className={cn('w-full', collapsed && 'px-0')}
+          onClick={() => navigate('/')}
+        >
+          <MessageSquarePlus size={17} />
+          {!collapsed && 'New chat'}
+        </Button>
+      </div>
+
+      <nav className="mt-5 space-y-1 px-3" aria-label="Primary navigation">
+        {navItems.map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            end={item.to === '/'}
+            className={({ isActive }) =>
+              cn(
+                'flex h-10 items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors',
+                isActive
+                  ? 'bg-[#EEF3FC] text-[#3156A5]'
+                  : 'text-[#64748B] hover:bg-[#F7F8FA] hover:text-[#172033]',
+              )
+            }
+            title={collapsed ? item.label : undefined}
+          >
+            <item.icon size={17} />
+            {!collapsed && item.label}
+          </NavLink>
+        ))}
+      </nav>
+
+      {!collapsed && (
+        <>
+          <div className="mt-6 px-4">
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#94A3B8]">
+                Document library
+              </span>
+              <span className="text-xs text-[#94A3B8]">{documents.data?.length ?? 0}</span>
+            </div>
+            <div className="space-y-1">
+              {documents.isLoading && (
+                <div className="rounded-lg px-2 py-2 text-xs text-[#94A3B8]">Loading documents...</div>
+              )}
+              {documents.isError && (
+                <div className="rounded-lg px-2 py-2 text-xs text-rose-600">Could not load documents</div>
+              )}
+              {documents.data?.map((document) => (
+                <button
+                  key={document.document_id}
+                  type="button"
+                  onClick={() => navigate(`/documents/${document.document_id}`)}
+                  className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs text-[#64748B] hover:bg-[#F7F8FA] hover:text-[#172033]"
+                  title={document.filename}
+                >
+                  <FileText size={14} className="shrink-0" />
+                  <span className="truncate">{document.filename}</span>
+                </button>
+              ))}
+              {!documents.isLoading && documents.data?.length === 0 && (
+                <button
+                  type="button"
+                  onClick={() => navigate('/documents')}
+                  className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs text-[#64748B] hover:bg-[#F7F8FA]"
+                >
+                  <Search size={14} />
+                  Add your first PDF
+                </button>
+              )}
+            </div>
+          </div>
+        </>
+      )}
+
+      <div className="mt-auto border-t border-[#E2E6ED] p-3">
+        {collapsed ? (
+          <div className="flex justify-center">
+            <ConnectionStatus compact />
+          </div>
+        ) : (
+          <ConnectionStatus />
+        )}
+      </div>
+    </aside>
+  )
+}
