@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { Send, Square, Bot, User, BookOpen, Loader2 } from 'lucide-react'
+import { Send, Square, Bot, User, BookOpen, Loader2, Paperclip } from 'lucide-react'
 import { MainHeader } from '@/components/layout/MainHeader'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Button } from '@/components/ui/Button'
@@ -20,6 +20,8 @@ export function ChatPage() {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+  const [isUploading, setIsUploading] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
 
   const scrollToBottom = () => {
@@ -28,7 +30,57 @@ export function ChatPage() {
 
   useEffect(() => {
     scrollToBottom()
-  }, [messages, isLoading])
+  }, [messages, isLoading, isUploading])
+
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    if (!file.name.toLowerCase().endsWith('.pdf')) {
+      alert('Please upload a PDF file.')
+      return
+    }
+
+    setIsUploading(true)
+    const formData = new FormData()
+    formData.append('file', file)
+
+    try {
+      const response = await fetch('/api/upload', {
+        method: 'POST',
+        body: formData,
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}))
+        throw new Error(errorData.detail || `Upload failed with status ${response.status}`)
+      }
+
+      const data = await response.json()
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          content: `✅ Successfully uploaded and indexed **${data.filename}** (${data.chunks} chunks created). You can now ask questions about it!`,
+        },
+      ])
+    } catch (error) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: crypto.randomUUID(),
+          role: 'assistant',
+          content: `❌ Upload failed: ${error instanceof Error ? error.message : String(error)}`,
+        },
+      ])
+    } finally {
+      setIsUploading(false)
+      if (fileInputRef.current) {
+        fileInputRef.current.value = ''
+      }
+    }
+  }
 
   const handleSend = async () => {
     const question = input.trim()
@@ -137,14 +189,16 @@ export function ChatPage() {
               </div>
             ))}
 
-            {isLoading && (
+            {(isLoading || isUploading) && (
               <div className="flex items-center gap-3">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EAEFF9] text-[#3156A5]">
                   <Bot size={18} />
                 </div>
                 <div className="flex items-center gap-2 rounded-xl border border-[#E2E6ED] bg-white px-4 py-3 text-sm text-[#64748B]">
                   <Loader2 size={16} className="animate-spin text-[#3156A5]" />
-                  <span>Searching documents and generating response...</span>
+                  <span>
+                    {isUploading ? 'Uploading and indexing PDF...' : 'Searching documents and generating response...'}
+                  </span>
                 </div>
               </div>
             )}
@@ -155,6 +209,23 @@ export function ChatPage() {
 
       <div className="border-t border-[#E2E6ED] bg-white px-6 py-4">
         <div className="mx-auto flex max-w-4xl items-end gap-2">
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={handleFileUpload}
+            accept=".pdf"
+            className="hidden"
+          />
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label="Upload PDF"
+            title="Upload a new PDF to your library"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={isUploading || isLoading}
+          >
+            {isUploading ? <Loader2 size={18} className="animate-spin" /> : <Paperclip size={18} />}
+          </Button>
           <textarea
             value={input}
             onChange={(event) => setInput(event.target.value)}
@@ -166,7 +237,7 @@ export function ChatPage() {
             }}
             rows={1}
             placeholder="Ask a question about your documents... (Press Enter to send)"
-            disabled={isLoading}
+            disabled={isLoading || isUploading}
             className="max-h-32 min-h-10 flex-1 resize-none rounded-lg border border-[#E2E6ED] bg-white px-3 py-[9px] text-sm text-[#172033] outline-none placeholder:text-[#94A3B8] focus:border-[#3156A5] focus:ring-2 focus:ring-[#3156A5]/10 disabled:opacity-50"
           />
           <Button
@@ -174,7 +245,7 @@ export function ChatPage() {
             size="icon"
             aria-label="Send message"
             onClick={handleSend}
-            disabled={!input.trim() || isLoading}
+            disabled={!input.trim() || isLoading || isUploading}
           >
             {isLoading ? <Square size={16} /> : <Send size={18} />}
           </Button>
