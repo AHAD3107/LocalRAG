@@ -23,7 +23,7 @@ import { useChatHistory } from '@/context/ChatHistoryContext'
 const navItems = [
   { to: '/', label: 'Chat', icon: History },
   { to: '/study-room', label: 'Study Room', icon: BookOpen },
-  { to: '/study', label: 'Study & Quiz', icon: GraduationCap },
+  { to: '/study', label: 'Quiz Generator', icon: GraduationCap },
   { to: '/documents', label: 'Documents', icon: FileText },
   { to: '/history', label: 'History', icon: Clock3 },
   { to: '/system', label: 'System Monitor', icon: Activity },
