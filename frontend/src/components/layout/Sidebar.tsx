@@ -11,6 +11,7 @@ import {
   Sparkles,
   Activity,
   GraduationCap,
+  BookOpen,
 } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { getDocuments } from '@/lib/api-client'
@@ -21,6 +22,7 @@ import { useChatHistory } from '@/context/ChatHistoryContext'
 
 const navItems = [
   { to: '/', label: 'Chat', icon: History },
+  { to: '/study-room', label: 'Study Room', icon: BookOpen },
   { to: '/study', label: 'Study & Quiz', icon: GraduationCap },
   { to: '/documents', label: 'Documents', icon: FileText },
   { to: '/history', label: 'History', icon: Clock3 },

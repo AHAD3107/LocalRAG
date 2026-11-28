@@ -29,6 +29,27 @@ export function ChatPage() {
     }
   }, [searchParams, setSearchParams])
 
+  // Automatically sync evidence to InspectorPanel when session opens or switches
+  useEffect(() => {
+    if (messages.length > 0) {
+      const lastWithEvidence = [...messages].reverse().find(
+        (m) =>
+          m.role === 'assistant' &&
+          ((m.sources && m.sources.length > 0) || (m.activity_log && m.activity_log.length > 0))
+      )
+      if (lastWithEvidence) {
+        setEvidence({
+          sources: lastWithEvidence.sources || [],
+          query: '',
+          activity_log: lastWithEvidence.activity_log,
+          citations: lastWithEvidence.citations,
+          step_count: lastWithEvidence.step_count,
+          latency_ms: lastWithEvidence.latency_ms,
+        })
+      }
+    }
+  }, [activeSessionId])
+
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }
@@ -225,9 +246,29 @@ export function ChatPage() {
                   {/* Citations and sources */}
                   {((msg.sources && msg.sources.length > 0) || (msg.citations && msg.citations.length > 0)) && (
                     <div className="mt-3 border-t border-[#E2E6ED] pt-3 text-xs text-[#64748B]">
-                      <div className="flex items-center gap-1.5 font-medium text-[#475569]">
-                        <BookOpen size={14} />
-                        <span>Sources & Citations:</span>
+                      <div className="flex items-center justify-between font-medium text-[#475569]">
+                        <div className="flex items-center gap-1.5">
+                          <BookOpen size={14} />
+                          <span>Sources & Citations:</span>
+                        </div>
+                        {((msg.sources && msg.sources.length > 0) || (msg.activity_log && msg.activity_log.length > 0)) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEvidence({
+                                sources: msg.sources || [],
+                                query: '',
+                                activity_log: msg.activity_log,
+                                citations: msg.citations,
+                                step_count: msg.step_count,
+                                latency_ms: msg.latency_ms,
+                              })
+                            }
+                            className="text-[11px] font-medium text-[#3156A5] hover:underline cursor-pointer"
+                          >
+                            Inspect Sources & Trace →
+                          </button>
+                        )}
                       </div>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {msg.sources && msg.sources.length > 0
