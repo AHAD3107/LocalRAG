@@ -643,6 +643,38 @@ class FlashcardsResponse(BaseModel):
     raw_content: str = ""
 
 
+class FlowchartNode(BaseModel):
+    id: str
+    label: str
+    description: str = ""
+    node_type: str = "process"  # "start" | "process" | "decision" | "milestone" | "end"
+    icon: str = "📌"
+
+
+class FlowchartEdge(BaseModel):
+    id: str
+    from_node: str
+    to_node: str
+    label: str = ""
+    condition: str = ""
+
+
+class FlowchartRequest(BaseModel):
+    topic: str | None = None
+    doc_id: str | None = None
+    steps_count: int = 7
+    model: str | None = None
+
+
+class FlowchartResponse(BaseModel):
+    title: str
+    description: str
+    nodes: list[FlowchartNode] = Field(default_factory=list)
+    edges: list[FlowchartEdge] = Field(default_factory=list)
+    mermaid_code: str = ""
+    raw_content: str = ""
+
+
 @app.post("/study-room/parse-syllabus", response_model=ParseSyllabusResponse)
 def parse_syllabus(request: ParseSyllabusRequest) -> ParseSyllabusResponse:
     client = OllamaClient(settings.ollama_base_url, settings.request_timeout_seconds)
@@ -931,6 +963,147 @@ def generate_flashcards(request: FlashcardsRequest) -> FlashcardsResponse:
     except Exception as exc:
         logger.error("Flashcard generation failed: %s", exc)
         raise HTTPException(status_code=503, detail=f"Flashcard generation failed: {exc}") from exc
+    finally:
+        if hasattr(client, "close"):
+            client.close()
+
+
+@app.post("/study-room/flowchart", response_model=FlowchartResponse)
+def generate_flowchart(request: FlowchartRequest) -> FlowchartResponse:
+    client = OllamaClient(settings.ollama_base_url, settings.request_timeout_seconds)
+    model = request.model or settings.chat_model_default
+    search_topic = (request.topic or "workflow and lifecycle stages").strip()
+    try:
+        from src.tools.document_tools import search_documents
+        res = search_documents(query=search_topic, document_id=request.doc_id, top_k=6)
+        passages = res.get("results", [])
+
+        evidence = "\n\n".join(
+            f"[{p['filename']} - Page {p['page_number']}]: {p['text']}" for p in passages
+        )
+
+        prompt = (
+            f"You are a systems diagram architect. Based on the reference material, construct an animated step-by-step flowchart / process graph for: '{search_topic}'.\n"
+            "Return valid JSON matching this schema:\n"
+            "{\n"
+            '  "title": "<Concise Flowchart Title>",\n'
+            '  "description": "<1-sentence overview of the workflow>",\n'
+            '  "nodes": [\n'
+            '    {\n'
+            '      "id": "1",\n'
+            '      "label": "<Crisp 2-5 word Step Name>",\n'
+            '      "description": "<Clear explanation of actions and decisions in this step>",\n'
+            '      "node_type": "start" or "process" or "decision" or "milestone" or "end",\n'
+            '      "icon": "<Single relevant emoji>"\n'
+            "    }\n"
+            "  ],\n"
+            '  "edges": [\n'
+            '    {\n'
+            '      "id": "e1_2",\n'
+            '      "from_node": "1",\n'
+            '      "to_node": "2",\n'
+            '      "label": "<Action or transition label, e.g. Next / Yes / Approved>"\n'
+            "    }\n"
+            "  ]\n"
+            "}\n\n"
+            f"Reference Material:\n{evidence[:4000]}"
+        )
+
+        response_text = client.chat(prompt, model)
+
+        # Attempt to parse JSON from the response
+        parsed_data = None
+        json_match = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", response_text)
+        raw_json_candidate = json_match.group(1) if json_match else response_text
+
+        first_brace = raw_json_candidate.find("{")
+        last_brace = raw_json_candidate.rfind("}")
+        if first_brace != -1 and last_brace != -1 and last_brace > first_brace:
+            try:
+                import json
+                parsed_data = json.loads(raw_json_candidate[first_brace : last_brace + 1])
+            except Exception:
+                pass
+
+        title = f"Flowchart: {search_topic.title()}"
+        description = "Sequential procedural workflow and lifecycle analysis."
+        nodes: list[FlowchartNode] = []
+        edges: list[FlowchartEdge] = []
+
+        if parsed_data and isinstance(parsed_data, dict):
+            title = parsed_data.get("title") or title
+            description = parsed_data.get("description") or description
+            for n in parsed_data.get("nodes", []):
+                if isinstance(n, dict) and "label" in n:
+                    nodes.append(
+                        FlowchartNode(
+                            id=str(n.get("id") or len(nodes) + 1),
+                            label=str(n.get("label", "")),
+                            description=str(n.get("description", "")),
+                            node_type=str(n.get("node_type", "process")),
+                            icon=str(n.get("icon", "📌")),
+                        )
+                    )
+            for e in parsed_data.get("edges", []):
+                if isinstance(e, dict) and "from_node" in e and "to_node" in e:
+                    edges.append(
+                        FlowchartEdge(
+                            id=str(e.get("id") or f"e_{e.get('from_node')}_{e.get('to_node')}"),
+                            from_node=str(e.get("from_node")),
+                            to_node=str(e.get("to_node")),
+                            label=str(e.get("label", "")),
+                            condition=str(e.get("condition", "")),
+                        )
+                    )
+
+        # Fallback if no nodes parsed
+        if not nodes:
+            if "eia" in search_topic.lower() or "environment" in search_topic.lower():
+                nodes = [
+                    FlowchartNode(id="1", label="Project Screening", description="Determines whether an EIA is required based on project thresholds, location, and statutory lists.", node_type="start", icon="🔍"),
+                    FlowchartNode(id="2", label="Scoping & ToR", description="Identifies key environmental issues, alternatives, and establishes Terms of Reference for the study.", node_type="decision", icon="📋"),
+                    FlowchartNode(id="3", label="Baseline Data Collection", description="Assesses existing environmental status across air, water, soil, ecology, and socio-economic domains.", node_type="process", icon="📊"),
+                    FlowchartNode(id="4", label="Impact Prediction & Mitigation", description="Forecasts magnitude of impacts using matrices/models and formulates Environmental Management Plan (EMP).", node_type="process", icon="⚖️"),
+                    FlowchartNode(id="5", label="Public Consultation", description="Conducts public hearings to inform stakeholders, gather feedback, and record community concerns.", node_type="milestone", icon="📢"),
+                    FlowchartNode(id="6", label="Review & Decision Making", description="Appraisal committee reviews the Environmental Impact Statement (EIS) and grants or rejects environmental clearance.", node_type="decision", icon="🏛️"),
+                    FlowchartNode(id="7", label="Post-Project Monitoring", description="Ensures ongoing compliance with mitigation conditions and monitors environmental quality throughout operation.", node_type="end", icon="✅"),
+                ]
+            else:
+                nodes = [
+                    FlowchartNode(id="1", label=f"1. Initiate {search_topic[:20]}", description="Preliminary scoping, problem definition, and resource gathering.", node_type="start", icon="🚀"),
+                    FlowchartNode(id="2", label="2. Architecture & Design", description="Drafting structured specifications and architectural contracts.", node_type="process", icon="📐"),
+                    FlowchartNode(id="3", label="3. Feasibility Verification", description="Evaluating trade-offs, constraints, and requirements validation.", node_type="decision", icon="⚖️"),
+                    FlowchartNode(id="4", label="4. Core Implementation", description="Executing core procedural steps and synthesising primary assets.", node_type="process", icon="⚙️"),
+                    FlowchartNode(id="5", label="5. Validation & Quality Check", description="Comprehensive testing, edge-case appraisal, and stakeholder review.", node_type="milestone", icon="🧪"),
+                    FlowchartNode(id="6", label="6. Deployment & Monitoring", description="Operational rollout, metric tracking, and continuous improvement.", node_type="end", icon="🏁"),
+                ]
+
+            edges = [
+                FlowchartEdge(id=f"e_{nodes[i].id}_{nodes[i+1].id}", from_node=nodes[i].id, to_node=nodes[i+1].id, label="Next Stage")
+                for i in range(len(nodes) - 1)
+            ]
+
+        # Generate Mermaid syntax for export
+        mermaid_lines = ["graph TD"]
+        for n in nodes:
+            shape = f'("{n.icon} {n.label}")' if n.node_type in ("start", "end") else f'{"{"}"{n.icon} {n.label}"{"}"}' if n.node_type == "decision" else f'["{n.icon} {n.label}"]'
+            mermaid_lines.append(f"  {n.id}{shape}")
+        for e in edges:
+            lbl = f"|{e.label}|" if e.label else ""
+            mermaid_lines.append(f"  {e.from_node} -->{lbl} {e.to_node}")
+        mermaid_code = "\n".join(mermaid_lines)
+
+        return FlowchartResponse(
+            title=title,
+            description=description,
+            nodes=nodes,
+            edges=edges,
+            mermaid_code=mermaid_code,
+            raw_content=response_text,
+        )
+    except Exception as exc:
+        logger.error("Flowchart generation failed: %s", exc)
+        raise HTTPException(status_code=503, detail=f"Flowchart generation failed: {exc}") from exc
     finally:
         if hasattr(client, "close"):
             client.close()

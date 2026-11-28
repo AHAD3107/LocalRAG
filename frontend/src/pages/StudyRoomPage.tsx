@@ -19,6 +19,7 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
+  Workflow,
 } from 'lucide-react'
 import { getDocuments } from '@/lib/api-client'
 import { MainHeader } from '@/components/layout/MainHeader'
@@ -28,8 +29,9 @@ import {
   type SyllabusUnit,
   type TopicStatus,
 } from '@/context/StudyRoomContext'
+import { AnimatedFlowchart, type FlowchartData } from '@/components/study/AnimatedFlowchart'
 
-type StudyModeTab = 'roadmap' | 'tutor' | 'exam' | 'flashcards' | 'materials'
+type StudyModeTab = 'roadmap' | 'tutor' | 'exam' | 'flashcards' | 'flowchart' | 'materials'
 type TutorPersona = 'socratic' | 'eli5' | 'exam_prep' | 'formula'
 
 interface MockExamQuestion {
@@ -111,6 +113,109 @@ export function StudyRoomPage() {
   const [cardIndex, setCardIndex] = useState(0)
   const [isCardFlipped, setIsCardFlipped] = useState(false)
   const [isFlashcardLoading, setIsFlashcardLoading] = useState(false)
+
+  // Animated Flowchart state
+  const [flowchartData, setFlowchartData] = useState<FlowchartData>({
+    title: 'Environmental Impact Assessment (EIA) 7-Stage Process',
+    description:
+      'Statutory procedural lifecycle from project inception and screening through to post-clearance monitoring.',
+    nodes: [
+      {
+        id: '1',
+        label: '1. Project Screening',
+        description:
+          'Determines whether an EIA is required based on statutory thresholds, project scale, and environmentally sensitive zones.',
+        node_type: 'start',
+        icon: '🔍',
+      },
+      {
+        id: '2',
+        label: '2. Scoping & ToR',
+        description:
+          'Defines the spatial and temporal boundaries, identifies significant issues, and establishes Terms of Reference.',
+        node_type: 'decision',
+        icon: '📋',
+      },
+      {
+        id: '3',
+        label: '3. Baseline Data Collection',
+        description:
+          'Quantifies pre-project environmental quality across meteorology, air, water, noise, soil, ecology, and socio-economic domains.',
+        node_type: 'process',
+        icon: '📊',
+      },
+      {
+        id: '4',
+        label: '4. Impact Prediction & EMP',
+        description:
+          'Forecasts positive and negative impacts using mathematical dispersion models, overlays, and matrices; formulates mitigation plan.',
+        node_type: 'process',
+        icon: '⚖️',
+      },
+      {
+        id: '5',
+        label: '5. Public Consultation',
+        description:
+          'Conducts mandatory public hearings to present findings, solicit stakeholder feedback, and document grievances.',
+        node_type: 'milestone',
+        icon: '📢',
+      },
+      {
+        id: '6',
+        label: '6. Appraisal & Decision',
+        description:
+          'Expert Appraisal Committee (EAC) reviews final Environmental Impact Statement (EIS) and issues Environmental Clearance (EC).',
+        node_type: 'decision',
+        icon: '🏛️',
+      },
+      {
+        id: '7',
+        label: '7. Post-Project Monitoring',
+        description:
+          'Ensures compliance with environmental clearance conditions through half-yearly audits and environmental surveillance.',
+        node_type: 'end',
+        icon: '✅',
+      },
+    ],
+    edges: [
+      { id: 'e1_2', from_node: '1', to_node: '2', label: 'Requires EIA' },
+      { id: 'e2_3', from_node: '2', to_node: '3', label: 'Approved ToR' },
+      { id: 'e3_4', from_node: '3', to_node: '4', label: 'Baseline Ready' },
+      { id: 'e4_5', from_node: '4', to_node: '5', label: 'Draft EIS' },
+      { id: 'e5_6', from_node: '5', to_node: '6', label: 'Proceedings' },
+      { id: 'e6_7', from_node: '6', to_node: '7', label: 'Clearance Granted' },
+    ],
+  })
+  const [isFlowchartLoading, setIsFlowchartLoading] = useState(false)
+
+  const handleGenerateFlowchart = async (topic: string) => {
+    setIsFlowchartLoading(true)
+    const doc = activeRoom?.materials?.find((m) => m.category === 'syllabus') || activeRoom?.materials?.[0]
+    try {
+      const response = await fetch('/api/study-room/flowchart', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topic,
+          doc_id: doc ? doc.document_id : null,
+          steps_count: 7,
+        }),
+      })
+
+      if (!response.ok) {
+        throw new Error(`Failed to generate flowchart (HTTP ${response.status})`)
+      }
+
+      const data: FlowchartData = await response.json()
+      if (data.nodes && data.nodes.length > 0) {
+        setFlowchartData(data)
+      }
+    } catch (err) {
+      console.error('Flowchart synthesis error:', err)
+    } finally {
+      setIsFlowchartLoading(false)
+    }
+  }
 
   // Document Library query
   const documents = useQuery({
@@ -383,12 +488,13 @@ export function StudyRoomPage() {
         </div>
 
         {/* Study Mode Navigation Tabs */}
-        <div className="mt-4 flex gap-1 border-t border-[#F1F5F9] pt-3">
+        <div className="mt-4 flex flex-wrap gap-1 border-t border-[#F1F5F9] pt-3">
           {[
             { id: 'roadmap', label: 'Syllabus Roadmap', icon: Compass },
             { id: 'tutor', label: 'Offline AI Tutor', icon: GraduationCap },
             { id: 'exam', label: 'Exam Simulator', icon: FileCheck },
             { id: 'flashcards', label: 'Flashcards', icon: Layers },
+            { id: 'flowchart', label: 'Animated Flowchart', icon: Workflow },
             { id: 'materials', label: 'Course Materials', icon: BookOpen },
           ].map((tab) => {
             const Icon = tab.icon
@@ -937,7 +1043,20 @@ export function StudyRoomPage() {
             </div>
           )}
 
-          {/* TAB 5: ROOM MATERIALS */}
+          {/* TAB 5: ANIMATED FLOWCHART MAKER */}
+          {activeTab === 'flowchart' && (
+            <AnimatedFlowchart
+              data={flowchartData}
+              isLoading={isFlowchartLoading}
+              onGenerateNew={handleGenerateFlowchart}
+              onAskTutor={(question) => {
+                setActiveTab('tutor')
+                setTutorInput(question)
+              }}
+            />
+          )}
+
+          {/* TAB 6: ROOM MATERIALS */}
           {activeTab === 'materials' && (
             <div className="space-y-6">
               <div className="flex items-center justify-between">
