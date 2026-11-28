@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from config import settings
 from src.agent.agent_config import AgentConfig
 from src.agent.orchestrator import AgentOrchestrator
+from src.tools.intelligence_tools import generate_study_questions
 from src.embeddings.ollama import OllamaClient, OllamaError
 from src.generation.contextualize import contextualize_query
 from src.generation.prompt import build_prompt
@@ -446,4 +447,115 @@ def run_agent(request: AgentRequest) -> AgentResponse:
         total_latency_ms=state.total_latency_ms,
         sources=sources,
     )
+
+
+class StudyQuestionItem(BaseModel):
+    id: int
+    question: str
+    question_type: str = "Conceptual"
+    source: str = ""
+    hint_or_answer: str = ""
+
+
+class StudyGenerateRequest(BaseModel):
+    document_id: str | None = None
+    topic: str | None = None
+    count: int = 5
+    difficulty: str = "mixed"
+    model: str | None = None
+
+
+class StudyGenerateResponse(BaseModel):
+    topic: str
+    target_document: str
+    difficulty: str
+    question_count: int
+    raw_content: str
+    questions: list[StudyQuestionItem] = Field(default_factory=list)
+    supporting_citations: list[str] = Field(default_factory=list)
+
+
+def _parse_study_questions(raw_text: str) -> list[StudyQuestionItem]:
+    items: list[StudyQuestionItem] = []
+    blocks = re.split(r"\n(?=(?:\d+\.|\bQuestion\s+\d+[:.]?|###\s+Question))", raw_text.strip())
+    q_id = 1
+    for block in blocks:
+        block = block.strip()
+        if not block:
+            continue
+        lines = [line.strip() for line in block.split("\n") if line.strip()]
+        if not lines:
+            continue
+
+        q_text = ""
+        q_type = "Conceptual"
+        source = ""
+        hint = ""
+
+        for line in lines:
+            line_lower = line.lower()
+            if re.match(r"^(\d+\.|\bQuestion\s+\d+[:.]?)", line, re.IGNORECASE):
+                clean = re.sub(r"^(\d+\.|\bQuestion\s+\d+[:.]?)\s*", "", line).strip()
+                if clean:
+                    q_text = clean
+            elif line_lower.startswith(("question:", "- question:")):
+                q_text = re.sub(r"^[-*]?\s*question:\s*", "", line, flags=re.IGNORECASE).strip()
+            elif line_lower.startswith(("type:", "- type:", "question type:")):
+                q_type = re.sub(r"^[-*]?\s*(question\s+)?type:\s*", "", line, flags=re.IGNORECASE).strip()
+            elif line_lower.startswith(("source:", "- source:", "supporting source:", "source document:")):
+                source = re.sub(r"^[-*]?\s*(supporting\s+)?source(\s+document)?:\s*", "", line, flags=re.IGNORECASE).strip()
+            elif line_lower.startswith(("hint:", "- hint:", "answer:", "- answer:", "answer key:", "hint or answer key:")):
+                hint = re.sub(r"^[-*]?\s*(hint(\s+or\s+answer\s+key)?|answer(\s+key)?):\s*", "", line, flags=re.IGNORECASE).strip()
+            elif not q_text:
+                q_text = line
+            elif not hint and not source:
+                hint = line
+
+        if q_text:
+            items.append(
+                StudyQuestionItem(
+                    id=q_id,
+                    question=q_text,
+                    question_type=q_type,
+                    source=source,
+                    hint_or_answer=hint,
+                )
+            )
+            q_id += 1
+
+    return items
+
+
+@app.post("/study/generate", response_model=StudyGenerateResponse)
+def generate_study_material(request: StudyGenerateRequest) -> StudyGenerateResponse:
+    target_doc = request.document_id if request.document_id and request.document_id != "all" else None
+    model = request.model or settings.chat_model_default
+    try:
+        res = generate_study_questions(
+            document_id=target_doc,
+            topic=request.topic,
+            count=request.count,
+            difficulty=request.difficulty,
+            model=model,
+        )
+    except Exception as exc:
+        logger.error("Study generation endpoint error: %s", exc)
+        raise HTTPException(status_code=503, detail=f"Study generation failed: {exc}") from exc
+
+    raw_text = res.get("questions_content") or res.get("questions") or ""
+    if isinstance(raw_text, dict):
+        raw_text = json.dumps(raw_text)
+
+    parsed = _parse_study_questions(str(raw_text))
+
+    return StudyGenerateResponse(
+        topic=res.get("topic", request.topic or "Comprehensive Document Study"),
+        target_document=res.get("target_document", "All Documents"),
+        difficulty=res.get("difficulty", request.difficulty),
+        question_count=res.get("question_count", len(parsed)),
+        raw_content=str(raw_text),
+        questions=parsed,
+        supporting_citations=res.get("supporting_citations", []),
+    )
+
 

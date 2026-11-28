@@ -10,15 +10,18 @@ import {
   Settings,
   Sparkles,
   Activity,
+  GraduationCap,
 } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { getDocuments } from '@/lib/api-client'
 import { cn } from '@/lib/utils'
 import { ConnectionStatus } from '@/components/common/ConnectionStatus'
 import { Button } from '@/components/ui/Button'
+import { useChatHistory } from '@/context/ChatHistoryContext'
 
 const navItems = [
   { to: '/', label: 'Chat', icon: History },
+  { to: '/study', label: 'Study & Quiz', icon: GraduationCap },
   { to: '/documents', label: 'Documents', icon: FileText },
   { to: '/history', label: 'History', icon: Clock3 },
   { to: '/system', label: 'System Monitor', icon: Activity },
@@ -33,6 +36,7 @@ export function Sidebar({
   onToggle: () => void
 }) {
   const navigate = useNavigate()
+  const { createSession } = useChatHistory()
   const documents = useQuery({
     queryKey: ['documents'],
     queryFn: getDocuments,
@@ -74,7 +78,10 @@ export function Sidebar({
         <Button
           variant="primary"
           className={cn('w-full', collapsed && 'px-0')}
-          onClick={() => navigate('/')}
+          onClick={() => {
+            createSession()
+            navigate('/')
+          }}
         >
           <MessageSquarePlus size={17} />
           {!collapsed && 'New chat'}

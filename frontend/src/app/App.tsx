@@ -5,12 +5,14 @@ import { DocumentsPage } from '@/pages/DocumentsPage'
 import { HistoryPage } from '@/pages/HistoryPage'
 import { SettingsPage } from '@/pages/SettingsPage'
 import { SystemMonitorPage } from '@/pages/SystemMonitorPage'
+import { StudyPage } from '@/pages/StudyPage'
 
 export function App() {
   return (
     <Routes>
       <Route element={<AppShell />}>
         <Route index element={<ChatPage />} />
+        <Route path="/study" element={<StudyPage />} />
         <Route path="/documents" element={<DocumentsPage />} />
         <Route path="/history" element={<HistoryPage />} />
         <Route path="/settings" element={<SettingsPage />} />

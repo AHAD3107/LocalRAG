@@ -1,36 +1,33 @@
 import { useState, useRef, useEffect } from 'react'
 import { Send, Square, Bot, User, BookOpen, Loader2, Paperclip, Sparkles, Workflow } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import { MainHeader } from '@/components/layout/MainHeader'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Button } from '@/components/ui/Button'
 import { useRetrieval } from '@/context/RetrievalContext'
-
-interface Message {
-  id: string
-  role: 'user' | 'assistant'
-  content: string
-  sources?: Array<{
-    filename: string
-    page: number
-    score: number
-    text: string
-  }>
-  activity_log?: string[]
-  citations?: string[]
-  step_count?: number
-  latency_ms?: number
-  mode?: 'rag' | 'agent'
-}
+import { useChatHistory, type ChatMessage } from '@/context/ChatHistoryContext'
 
 export function ChatPage() {
   const { setEvidence } = useRetrieval()
-  const [messages, setMessages] = useState<Message[]>([])
+  const { activeSession, updateSessionMessages, activeSessionId } = useChatHistory()
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  const messages: ChatMessage[] = activeSession?.messages || []
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
   const [interactionMode, setInteractionMode] = useState<'rag' | 'agent'>('agent')
   const fileInputRef = useRef<HTMLInputElement>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+
+  // Handle URL query parameter ?q=... (e.g. from StudyPage "Discuss with Agent")
+  useEffect(() => {
+    const q = searchParams.get('q')
+    if (q) {
+      setInput(q)
+      setSearchParams({}, { replace: true })
+    }
+  }, [searchParams, setSearchParams])
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -39,6 +36,11 @@ export function ChatPage() {
   useEffect(() => {
     scrollToBottom()
   }, [messages, isLoading, isUploading])
+
+  const setMessages = (updater: (prev: ChatMessage[]) => ChatMessage[]) => {
+    const updated = updater(messages)
+    updateSessionMessages(activeSessionId, updated)
+  }
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -94,13 +96,14 @@ export function ChatPage() {
     const question = input.trim()
     if (!question || isLoading) return
 
-    const userMessage: Message = {
+    const userMessage: ChatMessage = {
       id: crypto.randomUUID(),
       role: 'user',
       content: question,
     }
 
-    setMessages((prev) => [...prev, userMessage])
+    const nextMessages = [...messages, userMessage]
+    setMessages(() => nextMessages)
     setInput('')
     setIsLoading(true)
 
@@ -120,7 +123,7 @@ export function ChatPage() {
       }
 
       const data = await response.json()
-      const assistantMessage: Message = {
+      const assistantMessage: ChatMessage = {
         id: crypto.randomUUID(),
         role: 'assistant',
         content: data.answer || 'No response returned from the server.',
@@ -132,7 +135,7 @@ export function ChatPage() {
         mode: interactionMode,
       }
 
-      setMessages((prev) => [...prev, assistantMessage])
+      setMessages(() => [...nextMessages, assistantMessage])
       setEvidence({
         sources: data.sources || [],
         query: question,
@@ -142,12 +145,12 @@ export function ChatPage() {
         latency_ms: data.total_latency_ms || 0,
       })
     } catch (error) {
-      const errorMessage: Message = {
+      const errorMessage: ChatMessage = {
         id: crypto.randomUUID(),
         role: 'assistant',
         content: `Error: Unable to get an answer. Please make sure the FastAPI backend and Ollama are running. (${error instanceof Error ? error.message : String(error)})`,
       }
-      setMessages((prev) => [...prev, errorMessage])
+      setMessages(() => [...nextMessages, errorMessage])
     } finally {
       setIsLoading(false)
     }
@@ -155,7 +158,14 @@ export function ChatPage() {
 
   return (
     <div className="flex h-full flex-col bg-white">
-      <MainHeader title="Document Chat" subtitle="Ask questions across your indexed PDF collection" />
+      <MainHeader
+        title={activeSession?.title || 'Document Chat'}
+        subtitle={
+          interactionMode === 'agent'
+            ? 'Agentic AI Mode • Autonomous Reasoning & Verified Citations'
+            : 'Direct RAG Mode • Fast Semantic Search'
+        }
+      />
 
       <div className="flex-1 overflow-y-auto p-6">
         {messages.length === 0 ? (
