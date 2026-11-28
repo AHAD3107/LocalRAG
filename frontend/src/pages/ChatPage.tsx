@@ -3,6 +3,7 @@ import { Send, Square, Bot, User, BookOpen, Loader2, Paperclip } from 'lucide-re
 import { MainHeader } from '@/components/layout/MainHeader'
 import { EmptyState } from '@/components/common/EmptyState'
 import { Button } from '@/components/ui/Button'
+import { useRetrieval } from '@/context/RetrievalContext'
 
 interface Message {
   id: string
@@ -17,6 +18,7 @@ interface Message {
 }
 
 export function ChatPage() {
+  const { setEvidence } = useRetrieval()
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -118,6 +120,10 @@ export function ChatPage() {
       }
 
       setMessages((prev) => [...prev, assistantMessage])
+      setEvidence({
+        sources: data.sources || [],
+        query: question,
+      })
     } catch (error) {
       const errorMessage: Message = {
         id: crypto.randomUUID(),
@@ -170,12 +176,15 @@ export function ChatPage() {
                       </div>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {msg.sources.map((src, idx) => (
-                          <span
+                          <button
                             key={idx}
-                            className="inline-flex items-center rounded-md border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] text-[#334155]"
+                            type="button"
+                            onClick={() => setEvidence({ sources: msg.sources || [], query: '' })}
+                            title="Click to view details in inspector"
+                            className="inline-flex items-center rounded-md border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[11px] text-[#334155] transition-colors hover:border-[#3156A5] hover:bg-[#EEF3FC] hover:text-[#3156A5]"
                           >
                             {src.filename} (p. {src.page})
-                          </span>
+                          </button>
                         ))}
                       </div>
                     </div>
