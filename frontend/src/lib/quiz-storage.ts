@@ -16,6 +16,7 @@ export interface SavedQuiz {
   question_count: number
   questions: StudyQuestionItem[]
   supporting_citations: string[]
+  raw_content?: string
 }
 
 const QUIZ_STORAGE_KEY = 'localrag_quiz_history_v1'

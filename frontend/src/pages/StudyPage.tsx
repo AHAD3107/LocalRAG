@@ -106,6 +106,7 @@ export function StudyPage() {
         question_count: data.questions?.length || data.question_count || questionCount,
         questions: data.questions || [],
         supporting_citations: data.supporting_citations || [],
+        raw_content: data.raw_content || '',
       })
 
       setSavedQuizzes(getSavedQuizzes())
@@ -133,11 +134,15 @@ export function StudyPage() {
   const handleCopyMarkdown = async (quiz: SavedQuiz) => {
     let md = `# Study Quiz: ${quiz.title || quiz.topic}\n`
     md += `Scope: ${quiz.target_document} | Difficulty: ${quiz.difficulty} | Questions: ${quiz.questions.length}\n\n---\n\n`
-    quiz.questions.forEach((q, i) => {
-      md += `### ${i + 1}. [${q.question_type || 'Conceptual'}] ${q.question}\n`
-      if (q.source) md += `*Source: ${q.source}*\n`
-      if (q.hint_or_answer) md += `**Answer Key:** ${q.hint_or_answer}\n\n`
-    })
+    if (quiz.questions.length > 0) {
+      quiz.questions.forEach((q, i) => {
+        md += `### ${i + 1}. [${q.question_type || 'Conceptual'}] ${q.question}\n`
+        if (q.source) md += `*Source: ${q.source}*\n`
+        if (q.hint_or_answer) md += `**Answer Key:** ${q.hint_or_answer}\n\n`
+      })
+    } else if (quiz.raw_content) {
+      md += quiz.raw_content + '\n'
+    }
     try {
       await navigator.clipboard.writeText(md)
       setCopied(true)
@@ -357,68 +362,79 @@ export function StudyPage() {
                     </Button>
                   </div>
 
-                  {/* Question Cards */}
-                  <div className="space-y-4">
-                    {activeQuiz.questions.map((q, idx) => {
-                      const isRevealed = !!revealed[q.id || idx]
-                      return (
-                        <div
-                          key={idx}
-                          className="rounded-xl border border-[#E2E6ED] bg-white p-5 shadow-xs transition-shadow hover:border-[#CBD5E1]"
-                        >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="flex items-center gap-2">
-                              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#3156A5] text-xs font-bold text-white">
-                                {idx + 1}
-                              </span>
-                              <span className="rounded bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold text-[#475569]">
-                                {q.question_type || 'Conceptual'}
-                              </span>
+                  {/* Question Cards or Fallback Markdown View */}
+                  {activeQuiz.questions && activeQuiz.questions.length > 0 ? (
+                    <div className="space-y-4">
+                      {activeQuiz.questions.map((q, idx) => {
+                        const isRevealed = !!revealed[q.id || idx]
+                        return (
+                          <div
+                            key={idx}
+                            className="rounded-xl border border-[#E2E6ED] bg-white p-5 shadow-xs transition-shadow hover:border-[#CBD5E1]"
+                          >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex items-center gap-2">
+                                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#3156A5] text-xs font-bold text-white">
+                                  {idx + 1}
+                                </span>
+                                <span className="rounded bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold text-[#475569]">
+                                  {q.question_type || 'Conceptual'}
+                                </span>
+                              </div>
+                              {q.source && (
+                                <span className="rounded border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[10px] text-[#475569]">
+                                  {q.source}
+                                </span>
+                              )}
                             </div>
-                            {q.source && (
-                              <span className="rounded border border-[#CBD5E1] bg-[#F8FAFC] px-2 py-0.5 font-mono text-[10px] text-[#475569]">
-                                {q.source}
-                              </span>
+
+                            <div className="mt-3 whitespace-pre-wrap font-sans text-sm font-medium leading-relaxed text-[#172033]">
+                              {q.question}
+                            </div>
+
+                            {/* Revealable Answer Key Section */}
+                            {isRevealed && (
+                              <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-[#065F46]">
+                                <p className="font-semibold text-emerald-900">Answer Key & Guidance:</p>
+                                <p className="mt-1 whitespace-pre-wrap leading-relaxed text-[#047857]">
+                                  {q.hint_or_answer || 'Check the supporting citation pages for exact explanation.'}
+                                </p>
+                              </div>
                             )}
-                          </div>
 
-                          <p className="mt-3 text-sm font-medium leading-relaxed text-[#172033]">
-                            {q.question}
-                          </p>
+                            <div className="mt-4 flex items-center justify-between border-t border-[#F1F5F9] pt-3">
+                              <button
+                                type="button"
+                                onClick={() => toggleReveal(q.id || idx)}
+                                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3156A5] transition-colors hover:text-[#1E3A8A]"
+                              >
+                                {isRevealed ? <EyeOff size={14} /> : <Eye size={14} />}
+                                <span>{isRevealed ? 'Hide Answer Key' : 'Reveal Answer Key'}</span>
+                              </button>
 
-                          {/* Revealable Answer Key Section */}
-                          {isRevealed && (
-                            <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-[#065F46]">
-                              <p className="font-semibold text-emerald-900">Answer Key & Guidance:</p>
-                              <p className="mt-1 leading-relaxed text-[#047857]">
-                                {q.hint_or_answer || 'Check the supporting citation pages for exact explanation.'}
-                              </p>
+                              <button
+                                type="button"
+                                onClick={() => askAgent(`Explain this question in detail: ${q.question}`)}
+                                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#64748B] transition-colors hover:text-[#172033]"
+                              >
+                                <MessageSquare size={13} />
+                                <span>Discuss with Agent in Chat</span>
+                              </button>
                             </div>
-                          )}
-
-                          <div className="mt-4 flex items-center justify-between border-t border-[#F1F5F9] pt-3">
-                            <button
-                              type="button"
-                              onClick={() => toggleReveal(q.id || idx)}
-                              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#3156A5] transition-colors hover:text-[#1E3A8A]"
-                            >
-                              {isRevealed ? <EyeOff size={14} /> : <Eye size={14} />}
-                              <span>{isRevealed ? 'Hide Answer Key' : 'Reveal Answer Key'}</span>
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => askAgent(`Explain this question in detail: ${q.question}`)}
-                              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#64748B] transition-colors hover:text-[#172033]"
-                            >
-                              <MessageSquare size={13} />
-                              <span>Discuss with Agent in Chat</span>
-                            </button>
                           </div>
-                        </div>
-                      )
-                    })}
-                  </div>
+                        )
+                      })}
+                    </div>
+                  ) : activeQuiz.raw_content ? (
+                    <div className="rounded-xl border border-[#E2E6ED] bg-white p-6 shadow-xs">
+                      <div className="mb-3 border-b border-[#F1F5F9] pb-2 text-xs font-semibold text-[#172033]">
+                        Generated Questions & Content:
+                      </div>
+                      <div className="whitespace-pre-wrap font-sans text-sm leading-relaxed text-[#172033]">
+                        {activeQuiz.raw_content}
+                      </div>
+                    </div>
+                  ) : null}
 
                   {/* Supporting Citations Footer */}
                   {activeQuiz.supporting_citations && activeQuiz.supporting_citations.length > 0 && (

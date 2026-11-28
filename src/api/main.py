@@ -476,42 +476,48 @@ class StudyGenerateResponse(BaseModel):
 
 
 def _parse_study_questions(raw_text: str) -> list[StudyQuestionItem]:
+    blocks = re.split(
+        r"(?i)(?:\*{0,2}Study Question \d+[:*]*|\*{0,2}Question \d+[:*]*|\n(?=\d+\.\s+))",
+        raw_text.strip(),
+    )
     items: list[StudyQuestionItem] = []
-    blocks = re.split(r"\n(?=(?:\d+\.|\bQuestion\s+\d+[:.]?|###\s+Question))", raw_text.strip())
     q_id = 1
-    for block in blocks:
-        block = block.strip()
-        if not block:
-            continue
-        lines = [line.strip() for line in block.split("\n") if line.strip()]
-        if not lines:
+    for b in blocks:
+        b = b.strip()
+        if not b or len(b) < 15:
             continue
 
-        q_text = ""
-        q_type = "Conceptual"
-        source = ""
-        hint = ""
+        # Skip introductory preambles that do not contain question text or headers
+        if "?" not in b and not re.search(r"(?i)Question Type|Answer Key", b):
+            continue
 
-        for line in lines:
-            line_lower = line.lower()
-            if re.match(r"^(\d+\.|\bQuestion\s+\d+[:.]?)", line, re.IGNORECASE):
-                clean = re.sub(r"^(\d+\.|\bQuestion\s+\d+[:.]?)\s*", "", line).strip()
-                if clean:
-                    q_text = clean
-            elif line_lower.startswith(("question:", "- question:")):
-                q_text = re.sub(r"^[-*]?\s*question:\s*", "", line, flags=re.IGNORECASE).strip()
-            elif line_lower.startswith(("type:", "- type:", "question type:")):
-                q_type = re.sub(r"^[-*]?\s*(question\s+)?type:\s*", "", line, flags=re.IGNORECASE).strip()
-            elif line_lower.startswith(("source:", "- source:", "supporting source:", "source document:")):
-                source = re.sub(r"^[-*]?\s*(supporting\s+)?source(\s+document)?:\s*", "", line, flags=re.IGNORECASE).strip()
-            elif line_lower.startswith(("hint:", "- hint:", "answer:", "- answer:", "answer key:", "hint or answer key:")):
-                hint = re.sub(r"^[-*]?\s*(hint(\s+or\s+answer\s+key)?|answer(\s+key)?):\s*", "", line, flags=re.IGNORECASE).strip()
-            elif not q_text:
-                q_text = line
-            elif not hint and not source:
-                hint = line
+        q_type_m = re.search(r"(?i)\*{0,2}Question Type:\*{0,2}\s*([^\n]+)", b)
+        q_type = q_type_m.group(1).strip("* ") if q_type_m else "Conceptual"
 
-        if q_text:
+        source_m = re.search(r"(?i)\*{0,2}Supporting Source[^\n:]*:\*{0,2}\s*([^\n]+)", b)
+        source = source_m.group(1).strip("* ") if source_m else ""
+
+        ans_m = re.search(r"(?i)\*{0,2}Answer Key:\*{0,2}\s*([^\n]+(?:\n(?![*\n#]).+)*)", b)
+        if not ans_m:
+            ans_m = re.search(r"(?i)\*{0,2}(?:Hint/Answer Key|Hint|Answer):\*{0,2}\s*([^\n]+(?:\n(?![*\n#]).+)*)", b)
+        hint = ans_m.group(1).strip("* ") if ans_m else ""
+
+        # Extract Question text
+        q_m = re.search(
+            r"(?i)\*{0,2}Question:\*{0,2}\s*([\s\S]+?)(?=\n\s*\*{0,2}(?:Answer Key|Hint|Supporting Source)|\Z)",
+            b,
+        )
+        if q_m:
+            q_text = q_m.group(1).strip()
+        else:
+            cleaned = re.sub(
+                r"(?i)\*{0,2}(?:Question Type|Supporting Source[^\n:]*|Hint[^\n:]*|Answer[^\n:]*):\*{0,2}[^\n]*",
+                "",
+                b,
+            )
+            q_text = cleaned.strip()
+
+        if q_text and len(q_text) > 5 and ("?" in q_text or ")" in q_text or len(q_text) > 20):
             items.append(
                 StudyQuestionItem(
                     id=q_id,
